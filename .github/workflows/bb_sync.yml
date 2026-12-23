@@ -1,0 +1,81 @@
+name: Bangladesh Bank Sync
+
+on:
+  schedule:
+    # Runs every 3 hours (UTC) — 00:00, 03:00, 06:00, 09:00, 12:00, 15:00, 18:00, 21:00 UTC
+    - cron: "0 */3 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Run scrapers in dry-run mode (no DB/storage writes)"
+        required: false
+        default: false
+        type: boolean
+      skip_summaries:
+        description: "Skip Gemini AI summary generation"
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: bb-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Scrape BB Data & Generate Summaries
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: scraper
+
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      GEMINI_MODEL: gemini-3.8-flash
+      STORAGE_BUCKET: circular-pdfs
+      MAX_CIRCULARS_PER_DEPT: "10"
+      MAX_SUMMARIES_PER_RUN: "10"
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: scraper/requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Sync Bangladesh Bank circulars & PDFs
+        run: |
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            python scrape_circulars.py --dry-run
+          else
+            python scrape_circulars.py
+          fi
+
+      - name: Sync dashboard macro indicators
+        run: |
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            python scrape_dashboard.py --dry-run
+          else
+            python scrape_dashboard.py
+          fi
+
+      - name: Generate missing EN/BN AI summaries
+        if: ${{ inputs.skip_summaries != true }}
+        run: |
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            python generate_summaries.py --dry-run
+          else
+            python generate_summaries.py
+          fi
