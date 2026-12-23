@@ -4,11 +4,11 @@ Targets `public.dashboard_metrics` and `public.dashboard_metric_history`
 defined in `supabase/schema.sql`.
 
 Indicators tracked:
-- Policy Rate (Repo)           -> `policy_rate_repo`
-- Call Money Rate (Weighted)   -> `call_money_rate`
-- 91-Day T-Bill Yield          -> `tbill_91d_yield`
-- USD/BDT Interbank Rate       -> `usd_bdt_interbank`
-- Forex Reserve (BPM6)         -> `forex_reserve_bpm6`
+- Policy Rate (Repo)           -> `policy_rate_repo`   (BB homepage / key indicators)
+- Call Money Rate (Weighted)   -> `call_money_rate`    (/econdata/intrate)
+- 91-Day T-Bill Yield / BCR    -> `tbill_91d_yield`    (/monetarypolicy/bcr91)
+- USD/BDT Interbank Rate       -> `usd_bdt_interbank`  (/econdata/exchangerate)
+- Forex Reserve (BPM6)         -> `forex_reserve_bpm6` (/econdata/intreserve)
 
 Usage:
     python scrape_dashboard.py
@@ -31,11 +31,14 @@ from config import BB_BASE_URL, get_http_client, get_supabase_client
 
 logger = logging.getLogger("scrape_dashboard")
 
-# Public Bangladesh Bank key-indicator pages.
+# Verified official Bangladesh Bank key-indicator pages.
+BB_HOME_URL = f"{BB_BASE_URL}/en/index.php"
 BB_EXCHANGE_RATE_URL = f"{BB_BASE_URL}/en/index.php/econdata/exchangerate"
-BB_CALL_MONEY_URL = f"{BB_BASE_URL}/en/index.php/econdata/callmoney"
+BB_INT_RATE_URL = f"{BB_BASE_URL}/en/index.php/econdata/intrate"
+BB_CALL_MONEY_FALLBACK_URL = f"{BB_BASE_URL}/en/index.php/econdata/callmoney"
 BB_RESERVES_URL = f"{BB_BASE_URL}/en/index.php/econdata/intreserve"
-BB_TBILL_URL = f"{BB_BASE_URL}/en/index.php/econdata/tbill"
+BB_BCR91_URL = f"{BB_BASE_URL}/en/index.php/monetarypolicy/bcr91"
+BB_TBILL_FALLBACK_URL = f"{BB_BASE_URL}/monetaryactivity/newtbondgraph.php"
 BB_KEY_INDICATORS_URL = f"{BB_BASE_URL}/en/index.php/econdata/index"
 
 
@@ -54,32 +57,84 @@ class MetricUpdate:
     recorded_date: date
 
 
-def _extract_first_float(text: str, pattern: str) -> float | None:
-    match = re.search(pattern, text, re.IGNORECASE | re.DOTALL)
-    if not match:
-        return None
-    raw = match.group(1).replace(",", "").strip()
-    try:
-        return float(raw)
-    except ValueError:
-        return None
+def _extract_first_float(
+    text: str,
+    pattern: str,
+    *,
+    min_val: float | None = None,
+    max_val: float | None = None,
+) -> float | None:
+    for match in re.finditer(pattern, text, re.IGNORECASE | re.DOTALL):
+        raw = match.group(1).replace(",", "").strip()
+        try:
+            val = float(raw)
+        except ValueError:
+            continue
+        if min_val is not None and val < min_val:
+            continue
+        if max_val is not None and val > max_val:
+            continue
+        return val
+    return None
+
+
+def _log_unmatched(label: str, url: str, text: str) -> None:
+    snippet = " ".join(text.split())[:220]
+    logger.warning(
+        "%s pattern did not match on %s (len=%d). Preview: %s",
+        label,
+        url,
+        len(text),
+        snippet,
+    )
+
+
+def _fetch_soup_and_text(
+    client: httpx.Client, url: str
+) -> tuple[BeautifulSoup, str]:
+    resp = client.get(url)
+    resp.raise_for_status()
+    soup = BeautifulSoup(resp.text, "lxml")
+    for tag in soup(["script", "style", "noscript"]):
+        tag.decompose()
+    text = " ".join(soup.get_text(" ", strip=True).split())
+    return soup, text
 
 
 def scrape_usd_bdt(client: httpx.Client) -> MetricUpdate | None:
-    """Parse USD/BDT weighted interbank spot exchange rate."""
+    """Parse USD/BDT weighted average interbank rate (fallback to bid/spot)."""
     try:
-        resp = client.get(BB_EXCHANGE_RATE_URL)
-        resp.raise_for_status()
-        text = BeautifulSoup(resp.text, "lxml").get_text(" ", strip=True)
-        rate = _extract_first_float(text, r"USD\s*(?:BDT)?\s*[:\-]?\s*([0-9]{2,3}\.[0-9]{1,4})")
+        _, text = _fetch_soup_and_text(client, BB_EXCHANGE_RATE_URL)
+        # Prefer Weighted Average Rate (WAR), otherwise USD bid/ask first rate.
+        rate = (
+            _extract_first_float(
+                text,
+                r"Weighted\s+Average[^\d]{0,30}([0-9]{2,3}\.[0-9]{1,4})",
+                min_val=80,
+                max_val=200,
+            )
+            or _extract_first_float(
+                text,
+                r"\bWAR\b[^\d]{0,20}([0-9]{2,3}\.[0-9]{1,4})",
+                min_val=80,
+                max_val=200,
+            )
+            or _extract_first_float(
+                text,
+                r"USD\s*(?:BDT)?\s*[:\-]?\s*([0-9]{2,3}\.[0-9]{1,4})",
+                min_val=80,
+                max_val=200,
+            )
+        )
         if rate is None:
+            _log_unmatched("USD/BDT", BB_EXCHANGE_RATE_URL, text)
             return None
         return MetricUpdate(
             metric_key="usd_bdt_interbank",
             category="forex_external",
             title="USD/BDT Interbank",
             display_value=f"৳{rate:.2f}",
-            numeric_value=rate,
+            numeric_value=round(rate, 4),
             delta_display="0.00%",
             delta_direction="neutral",
             description=(
@@ -96,49 +151,154 @@ def scrape_usd_bdt(client: httpx.Client) -> MetricUpdate | None:
 
 
 def scrape_call_money(client: httpx.Client) -> MetricUpdate | None:
-    """Parse weighted average overnight Call Money rate."""
-    try:
-        resp = client.get(BB_CALL_MONEY_URL)
-        resp.raise_for_status()
-        text = BeautifulSoup(resp.text, "lxml").get_text(" ", strip=True)
-        rate = _extract_first_float(
-            text, r"weighted\s*average[^\d]{0,30}([0-9]{1,2}\.[0-9]{1,2})"
-        )
-        if rate is None:
-            return None
-        return MetricUpdate(
-            metric_key="call_money_rate",
-            category="monetary_rates",
-            title="Call Money Rate (Weighted Avg)",
-            display_value=f"{rate:.2f}%",
-            numeric_value=rate,
-            delta_display="0.00%",
-            delta_direction="neutral",
-            description=(
-                "Measures the weighted cost of overnight uncollateralized funds traded "
-                "among banks, signaling immediate taka liquidity stress."
-            ),
-            last_updated_label="Today",
-            display_order=2,
-            recorded_date=date.today(),
-        )
-    except Exception as exc:
-        logger.warning("Call money scrape skipped: %s", exc)
-        return None
+    """Parse latest weighted average Call Money Rate from /econdata/intrate."""
+    for url in (BB_INT_RATE_URL, BB_CALL_MONEY_FALLBACK_URL):
+        try:
+            soup, text = _fetch_soup_and_text(client, url)
+
+            rate: float | None = None
+            month_label = "Today"
+
+            # Strategy 1: Inspect table headers to locate Call Money column.
+            for table in soup.select("table"):
+                rows = table.find_all("tr")
+                call_col_idx: int | None = None
+                for row in rows:
+                    cells = [
+                        " ".join(c.get_text(" ", strip=True).split())
+                        for c in row.find_all(["th", "td"])
+                    ]
+                    if not cells:
+                        continue
+                    joined = " ".join(cells).lower()
+                    if call_col_idx is None and "call" in joined and "money" in joined:
+                        for i, c in enumerate(cells):
+                            if "call" in c.lower():
+                                call_col_idx = i
+                                break
+                        continue
+                    if call_col_idx is not None and len(cells) > call_col_idx:
+                        cand = _extract_first_float(
+                            cells[call_col_idx],
+                            r"([0-9]{1,2}\.[0-9]{1,2})",
+                            min_val=1.0,
+                            max_val=25.0,
+                        )
+                        if cand is not None:
+                            rate = cand
+                            if re.search(
+                                r"(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)",
+                                cells[0],
+                                re.IGNORECASE,
+                            ):
+                                month_label = cells[0][:14]
+                            break
+                if rate is not None:
+                    break
+
+            # Strategy 2: Fallback text regex.
+            if rate is None:
+                rate = _extract_first_float(
+                    text,
+                    r"Call\s*Money(?:\s*Rate)?[^\d]{0,45}([0-9]{1,2}\.[0-9]{1,2})",
+                    min_val=1.0,
+                    max_val=25.0,
+                )
+
+            if rate is not None:
+                return MetricUpdate(
+                    metric_key="call_money_rate",
+                    category="monetary_rates",
+                    title="Call Money Rate (Weighted Avg)",
+                    display_value=f"{rate:.2f}%",
+                    numeric_value=rate,
+                    delta_display="0.00%",
+                    delta_direction="neutral",
+                    description=(
+                        "Measures the weighted cost of overnight uncollateralized funds traded "
+                        "among banks, signaling immediate taka liquidity stress."
+                    ),
+                    last_updated_label=month_label,
+                    display_order=2,
+                    recorded_date=date.today(),
+                )
+            _log_unmatched("Call Money", url, text)
+        except Exception as exc:
+            logger.warning("Call money fetch skipped (%s): %s", url, exc)
+    return None
 
 
 def scrape_forex_reserve_bpm6(client: httpx.Client) -> MetricUpdate | None:
-    """Parse gross/BPM6 foreign exchange reserves in USD billions."""
+    """Parse latest BPM6 international reserves (million US$ -> $XX.XXB)."""
     try:
-        resp = client.get(BB_RESERVES_URL)
-        resp.raise_for_status()
-        text = BeautifulSoup(resp.text, "lxml").get_text(" ", strip=True)
-        millions = _extract_first_float(
-            text, r"BPM6[^\d]{0,40}([0-9]{2},?[0-9]{3}(?:\.[0-9]+)?)"
-        )
-        if millions is None:
+        soup, text = _fetch_soup_and_text(client, BB_RESERVES_URL)
+
+        billions: float | None = None
+        period_label = "Today"
+
+        # Strategy 1: Table parsing using BPM6 column header.
+        for table in soup.select("table"):
+            bpm6_idx: int | None = None
+            for row in table.find_all("tr"):
+                cells = [
+                    " ".join(c.get_text(" ", strip=True).split())
+                    for c in row.find_all(["th", "td"])
+                ]
+                if not cells:
+                    continue
+                if bpm6_idx is None:
+                    for i, c in enumerate(cells):
+                        if "bpm6" in c.lower():
+                            bpm6_idx = i
+                            break
+                    continue
+                if len(cells) > bpm6_idx:
+                    val = _extract_first_float(
+                        cells[bpm6_idx],
+                        r"([0-9]{1,3},?[0-9]{3}(?:\.[0-9]+)?|[0-9]{2}\.[0-9]+)",
+                        min_val=10.0,
+                        max_val=100000.0,
+                    )
+                    if val is not None:
+                        billions = val / 1000.0 if val > 500 else val
+                        if cells[0] and len(cells[0]) <= 20:
+                            period_label = cells[0]
+                        break
+            if billions is not None:
+                break
+
+        # Strategy 2: Row heuristic (two large numbers: Gross then BPM6 in US$ million).
+        if billions is None:
+            for row in soup.select("table tr"):
+                row_text = " ".join(row.get_text(" ", strip=True).split())
+                nums = re.findall(r"([0-9]{2},[0-9]{3}(?:\.[0-9]+)?)", row_text)
+                if len(nums) >= 2:
+                    bpm6_millions = float(nums[1].replace(",", ""))
+                    billions = bpm6_millions / 1000.0
+                    date_hit = re.search(
+                        r"((?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+20\d{2})",
+                        row_text,
+                        re.IGNORECASE,
+                    )
+                    if date_hit:
+                        period_label = date_hit.group(1)
+                    break
+
+        # Strategy 3: Flat text fallback near "BPM6".
+        if billions is None:
+            raw_m = _extract_first_float(
+                text,
+                r"BPM6[^\d]{0,50}([0-9]{2},?[0-9]{3}(?:\.[0-9]+)?)",
+                min_val=5000.0,
+                max_val=100000.0,
+            )
+            if raw_m is not None:
+                billions = raw_m / 1000.0
+
+        if billions is None:
+            _log_unmatched("Forex Reserve (BPM6)", BB_RESERVES_URL, text)
             return None
-        billions = millions / 1000.0 if millions > 1000 else millions
+
         return MetricUpdate(
             metric_key="forex_reserve_bpm6",
             category="forex_external",
@@ -151,7 +311,7 @@ def scrape_forex_reserve_bpm6(client: httpx.Client) -> MetricUpdate | None:
                 "Represents IMF BPM6-aligned net usable reserves excluding encumbered funds, "
                 "supporting import cover and correspondent banking confidence."
             ),
-            last_updated_label="Today",
+            last_updated_label=period_label,
             display_order=5,
             recorded_date=date.today(),
         )
@@ -161,67 +321,117 @@ def scrape_forex_reserve_bpm6(client: httpx.Client) -> MetricUpdate | None:
 
 
 def scrape_tbill_91d(client: httpx.Client) -> MetricUpdate | None:
-    """Parse latest 91-Day Treasury Bill auction cut-off yield."""
-    try:
-        resp = client.get(BB_TBILL_URL)
-        resp.raise_for_status()
-        text = BeautifulSoup(resp.text, "lxml").get_text(" ", strip=True)
-        yld = _extract_first_float(
-            text, r"91[\s\-]*day[^\d]{0,35}([0-9]{1,2}\.[0-9]{1,2})"
-        )
-        if yld is None:
-            return None
-        return MetricUpdate(
-            metric_key="tbill_91d_yield",
-            category="monetary_rates",
-            title="91-Day T-Bill Yield",
-            display_value=f"{yld:.2f}%",
-            numeric_value=yld,
-            delta_display="0.00%",
-            delta_direction="neutral",
-            description=(
-                "Serves as the primary short-term sovereign risk-free benchmark and shapes "
-                "corporate lending pricing and SLR portfolio carry."
-            ),
-            last_updated_label="Today",
-            display_order=3,
-            recorded_date=date.today(),
-        )
-    except Exception as exc:
-        logger.warning("91D T-Bill scrape skipped: %s", exc)
-        return None
+    """Parse 91-Day T-Bill / BCR91 cut-off yield."""
+    for url in (BB_BCR91_URL, BB_TBILL_FALLBACK_URL):
+        try:
+            soup, text = _fetch_soup_and_text(client, url)
+
+            yld: float | None = None
+
+            # Strategy 1: Table row matching 91-day / BCR.
+            for row in soup.select("table tr"):
+                row_text = " ".join(row.get_text(" ", strip=True).split())
+                if re.search(r"(91\s*days?|bcr|20\d{2})", row_text, re.IGNORECASE):
+                    cand = _extract_first_float(
+                        row_text,
+                        r"(?:%|yield|rate|bcr)[^\d]{0,20}([0-9]{1,2}\.[0-9]{1,4})",
+                        min_val=2.0,
+                        max_val=25.0,
+                    )
+                    if cand is None and "bcr91" in url:
+                        cand = _extract_first_float(
+                            row_text,
+                            r"\b([0-9]{1,2}\.[0-9]{2,4})\b",
+                            min_val=2.0,
+                            max_val=25.0,
+                        )
+                    if cand is not None:
+                        yld = cand
+                        break
+
+            # Strategy 2: Flat text regex.
+            if yld is None:
+                yld = _extract_first_float(
+                    text,
+                    r"91[\s\-]*(?:day|days)[^\d]{0,50}([0-9]{1,2}\.[0-9]{1,4})",
+                    min_val=2.0,
+                    max_val=25.0,
+                )
+
+            if yld is not None:
+                return MetricUpdate(
+                    metric_key="tbill_91d_yield",
+                    category="monetary_rates",
+                    title="91-Day T-Bill Yield",
+                    display_value=f"{yld:.2f}%",
+                    numeric_value=round(yld, 4),
+                    delta_display="0.00%",
+                    delta_direction="neutral",
+                    description=(
+                        "Serves as the primary short-term sovereign risk-free benchmark and shapes "
+                        "corporate lending pricing and SLR portfolio carry."
+                    ),
+                    last_updated_label="Today",
+                    display_order=3,
+                    recorded_date=date.today(),
+                )
+            _log_unmatched("91D T-Bill", url, text)
+        except Exception as exc:
+            logger.warning("91D T-Bill fetch skipped (%s): %s", url, exc)
+    return None
 
 
 def scrape_policy_rate(client: httpx.Client) -> MetricUpdate | None:
-    """Parse Policy Rate (Repo) from Bangladesh Bank key indicators summary."""
-    try:
-        resp = client.get(BB_KEY_INDICATORS_URL)
-        resp.raise_for_status()
-        text = BeautifulSoup(resp.text, "lxml").get_text(" ", strip=True)
-        rate = _extract_first_float(
-            text, r"(?:Policy|Repo)\s*Rate[^\d]{0,30}([0-9]{1,2}\.[0-9]{1,2})"
-        )
-        if rate is None:
-            return None
-        return MetricUpdate(
-            metric_key="policy_rate_repo",
-            category="monetary_rates",
-            title="Policy Rate (Repo)",
-            display_value=f"{rate:.2f}%",
-            numeric_value=rate,
-            delta_display="0.00%",
-            delta_direction="neutral",
-            description=(
-                "Sets overnight central bank borrowing costs, shaping market liquidity "
-                "and deposit repricing across commercial banks."
-            ),
-            last_updated_label="Today",
-            display_order=1,
-            recorded_date=date.today(),
-        )
-    except Exception as exc:
-        logger.warning("Policy rate scrape skipped: %s", exc)
-        return None
+    """Parse Policy Rate (Repo) from Bangladesh Bank homepage / key indicators."""
+    for url in (BB_HOME_URL, BB_KEY_INDICATORS_URL):
+        try:
+            soup, text = _fetch_soup_and_text(client, url)
+
+            rate: float | None = None
+            for el in soup.find_all(["tr", "li", "div", "p"]):
+                t = " ".join(el.get_text(" ", strip=True).split())
+                if len(t) > 120:
+                    continue
+                if re.search(r"\b(policy\s*rate|repo\s*rate)\b", t, re.IGNORECASE):
+                    cand = _extract_first_float(
+                        t,
+                        r"(?:policy|repo)\s*rate[^\d]{0,25}([0-9]{1,2}(?:\.[0-9]{1,2})?)\s*%?",
+                        min_val=2.0,
+                        max_val=25.0,
+                    )
+                    if cand is not None:
+                        rate = cand
+                        break
+
+            if rate is None:
+                rate = _extract_first_float(
+                    text,
+                    r"(?:policy|repo)\s*rate[^\d]{0,40}([0-9]{1,2}(?:\.[0-9]{1,2})?)\s*%",
+                    min_val=2.0,
+                    max_val=25.0,
+                )
+
+            if rate is not None:
+                return MetricUpdate(
+                    metric_key="policy_rate_repo",
+                    category="monetary_rates",
+                    title="Policy Rate (Repo)",
+                    display_value=f"{rate:.2f}%",
+                    numeric_value=round(rate, 4),
+                    delta_display="0.00%",
+                    delta_direction="neutral",
+                    description=(
+                        "Sets overnight central bank borrowing costs, shaping market liquidity "
+                        "and deposit repricing across commercial banks."
+                    ),
+                    last_updated_label="Today",
+                    display_order=1,
+                    recorded_date=date.today(),
+                )
+            _log_unmatched("Policy Rate (Repo)", url, text)
+        except Exception as exc:
+            logger.warning("Policy rate fetch skipped (%s): %s", url, exc)
+    return None
 
 
 def compute_delta(
