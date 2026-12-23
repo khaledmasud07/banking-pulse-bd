@@ -18,7 +18,7 @@ INSERT INTO public.circulars (
     'Revised Master Guidelines on Loan Classification and Provisioning Standards',
     '2026-12-22', '2027-01-01', '2026-12-31',
     'amended',
-    'https://your-project.supabase.co/storage/v1/object/public/circular-pdfs/brpd_circular_14_2026.pdf',
+    'https://ovulqiuwikzcmzphhpxo.supabase.co/storage/v1/object/public/circular-pdfs/brpd_circular_14_2026.pdf',
     6,
     ARRAY['NPL', 'Loan Classification', 'Provisioning', 'BRPD', 'Credit Risk', 'CL-1']
   ),
@@ -29,7 +29,7 @@ INSERT INTO public.circulars (
     'Updated LC Margin Requirements and Export Proceeds Realization Reporting',
     '2026-12-19', '2026-12-20', '2027-01-07',
     'amended',
-    'https://your-project.supabase.co/storage/v1/object/public/circular-pdfs/feid_circular_22_2026.pdf',
+    'https://ovulqiuwikzcmzphhpxo.supabase.co/storage/v1/object/public/circular-pdfs/feid_circular_22_2026.pdf',
     4,
     ARRAY['LC', 'FX', 'Export Proceeds', 'FEID', 'Remittance', 'Authorized Dealer']
   ),
@@ -40,7 +40,7 @@ INSERT INTO public.circulars (
     'Bi-Weekly CRR & SLR Compliance Submission and Liquidity Coverage Templates',
     '2026-12-15', '2027-01-01', '2027-01-15',
     'active',
-    'https://your-project.supabase.co/storage/v1/object/public/circular-pdfs/dos_circular_08_2026.pdf',
+    'https://ovulqiuwikzcmzphhpxo.supabase.co/storage/v1/object/public/circular-pdfs/dos_circular_08_2026.pdf',
     6,
     ARRAY['CRR', 'SLR', 'LCR', 'NSFR', 'Liquidity', 'DOS']
   ),
@@ -51,7 +51,7 @@ INSERT INTO public.circulars (
     'Interoperable BanglaQR Settlement Windows and Daily MFS Transaction Limits',
     '2026-12-06', '2027-01-15', '2027-01-20',
     'amended',
-    'https://your-project.supabase.co/storage/v1/object/public/circular-pdfs/psd_circular_11_2026.pdf',
+    'https://ovulqiuwikzcmzphhpxo.supabase.co/storage/v1/object/public/circular-pdfs/psd_circular_11_2026.pdf',
     6,
     ARRAY['PSD', 'MFS', 'BanglaQR', 'Payments', 'IDTP', 'Fintech']
   ),
@@ -62,7 +62,7 @@ INSERT INTO public.circulars (
     'Corporate Governance & Independent Director Disclosures for Finance Companies',
     '2026-11-28', '2026-12-01', '2027-01-31',
     'active',
-    'https://your-project.supabase.co/storage/v1/object/public/circular-pdfs/dfim_circular_05_2026.pdf',
+    'https://ovulqiuwikzcmzphhpxo.supabase.co/storage/v1/object/public/circular-pdfs/dfim_circular_05_2026.pdf',
     6,
     ARRAY['DFIM', 'NBFI', 'Governance', 'Risk Committee', 'Board']
   ),
@@ -73,7 +73,7 @@ INSERT INTO public.circulars (
     'Refinance Scheme Expansion for Women Entrepreneurs and CMSME Green Clusters',
     '2026-11-18', '2026-12-01', NULL,
     'active',
-    'https://your-project.supabase.co/storage/v1/object/public/circular-pdfs/smespd_circular_07_2026.pdf',
+    'https://ovulqiuwikzcmzphhpxo.supabase.co/storage/v1/object/public/circular-pdfs/smespd_circular_07_2026.pdf',
     6,
     ARRAY['SMESPD', 'CMSME', 'Refinance', 'Green Finance', 'Women']
   ),
@@ -84,7 +84,7 @@ INSERT INTO public.circulars (
     'FY26-27 Agricultural & Rural Credit Disbursement Targets and Cold-Storage Lines',
     '2026-11-04', '2026-11-10', '2027-02-15',
     'active',
-    'https://your-project.supabase.co/storage/v1/object/public/circular-pdfs/acd_circular_04_2026.pdf',
+    'https://ovulqiuwikzcmzphhpxo.supabase.co/storage/v1/object/public/circular-pdfs/acd_circular_04_2026.pdf',
     6,
     ARRAY['ACD', 'Agriculture', 'Rural Credit', 'Cold Storage']
   ),
@@ -95,7 +95,7 @@ INSERT INTO public.circulars (
     'Transitional Past-Due Recognition Framework for Term and Working Capital Loans',
     '2025-08-14', '2025-09-01', NULL,
     'superseded',
-    'https://your-project.supabase.co/storage/v1/object/public/circular-pdfs/brpd_circular_14_2026.pdf',
+    'https://ovulqiuwikzcmzphhpxo.supabase.co/storage/v1/object/public/circular-pdfs/brpd_circular_14_2026.pdf',
     6,
     ARRAY['NPL', 'Loan Classification', 'BRPD', 'Transitional']
   ),
@@ -106,7 +106,7 @@ INSERT INTO public.circulars (
     'Baseline Loan Classification, Deferral Review & General Provisioning Rules',
     '2023-05-22', '2023-06-01', NULL,
     'superseded',
-    'https://your-project.supabase.co/storage/v1/object/public/circular-pdfs/brpd_circular_14_2026.pdf',
+    'https://ovulqiuwikzcmzphhpxo.supabase.co/storage/v1/object/public/circular-pdfs/brpd_circular_14_2026.pdf',
     6,
     ARRAY['NPL', 'Loan Classification', 'Provisioning', 'BRPD']
   ),
@@ -117,7 +117,7 @@ INSERT INTO public.circulars (
     'Authorized Dealer Branch Standards for Export Proceeds & FX Settlement',
     '2024-06-11', '2024-07-01', NULL,
     'superseded',
-    'https://your-project.supabase.co/storage/v1/object/public/circular-pdfs/feid_circular_22_2026.pdf',
+    'https://ovulqiuwikzcmzphhpxo.supabase.co/storage/v1/object/public/circular-pdfs/feid_circular_22_2026.pdf',
     4,
     ARRAY['FEID', 'FX', 'Export Proceeds', 'LC']
   ),
@@ -128,7 +128,7 @@ INSERT INTO public.circulars (
     'BanglaQR Interoperable Merchant Acquiring & Settlement Rulebook',
     '2024-03-19', '2024-04-15', NULL,
     'superseded',
-    'https://your-project.supabase.co/storage/v1/object/public/circular-pdfs/brpd_circular_14_2026.pdf',
+    'https://ovulqiuwikzcmzphhpxo.supabase.co/storage/v1/object/public/circular-pdfs/brpd_circular_14_2026.pdf',
     6,
     ARRAY['PSD', 'BanglaQR', 'MFS', 'Payments']
   ),
@@ -139,7 +139,7 @@ INSERT INTO public.circulars (
     'Repo Rate Alignment and Commercial Lending Reference Spread Transparency',
     '2026-10-29', '2026-11-01', NULL,
     'active',
-    'https://your-project.supabase.co/storage/v1/object/public/circular-pdfs/brpd_circular_14_2026.pdf',
+    'https://ovulqiuwikzcmzphhpxo.supabase.co/storage/v1/object/public/circular-pdfs/brpd_circular_14_2026.pdf',
     6,
     ARRAY['Repo', 'Monetary Policy', 'Interest Rate', 'BRPD', 'ALCO']
   )
