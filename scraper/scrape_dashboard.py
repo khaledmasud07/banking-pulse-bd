@@ -37,8 +37,7 @@ BB_EXCHANGE_RATE_URL = f"{BB_BASE_URL}/en/index.php/econdata/exchangerate"
 BB_INT_RATE_URL = f"{BB_BASE_URL}/en/index.php/econdata/intrate"
 BB_CALL_MONEY_FALLBACK_URL = f"{BB_BASE_URL}/en/index.php/econdata/callmoney"
 BB_RESERVES_URL = f"{BB_BASE_URL}/en/index.php/econdata/intreserve"
-BB_BCR91_URL = f"{BB_BASE_URL}/en/index.php/monetarypolicy/bcr91"
-BB_TBILL_FALLBACK_URL = f"{BB_BASE_URL}/monetaryactivity/newtbondgraph.php"
+BB_TREASURY_URL = f"{BB_BASE_URL}/en/index.php/monetaryactivity/treasury"
 BB_KEY_INDICATORS_URL = f"{BB_BASE_URL}/en/index.php/econdata/index"
 
 
@@ -185,6 +184,8 @@ def scrape_call_money(client: httpx.Client) -> MetricUpdate | None:
                             max_val=25.0,
                         )
                         if cand is not None:
+                            # Table rows are ordered oldest -> newest (Jan -> Nov);
+                            # keep updating so we capture the most recent month.
                             rate = cand
                             if re.search(
                                 r"(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)",
@@ -192,7 +193,6 @@ def scrape_call_money(client: httpx.Client) -> MetricUpdate | None:
                                 re.IGNORECASE,
                             ):
                                 month_label = cells[0][:14]
-                            break
                 if rate is not None:
                     break
 
@@ -321,24 +321,24 @@ def scrape_forex_reserve_bpm6(client: httpx.Client) -> MetricUpdate | None:
 
 
 def scrape_tbill_91d(client: httpx.Client) -> MetricUpdate | None:
-    """Parse 91-Day T-Bill / BCR91 cut-off yield."""
-    for url in (BB_BCR91_URL, BB_TBILL_FALLBACK_URL):
+    """Parse 91-Day T-Bill cut-off yield from HTML key-indicator pages."""
+    for url in (BB_HOME_URL, BB_TREASURY_URL, BB_KEY_INDICATORS_URL):
         try:
             soup, text = _fetch_soup_and_text(client, url)
 
             yld: float | None = None
 
-            # Strategy 1: Table row matching 91-day / BCR.
+            # Strategy 1: Table row mentioning 91-day / T-Bill.
             for row in soup.select("table tr"):
                 row_text = " ".join(row.get_text(" ", strip=True).split())
-                if re.search(r"(91\s*days?|bcr|20\d{2})", row_text, re.IGNORECASE):
+                if re.search(r"(91\s*[\- ]?\s*days?|91d\s*t[\- ]?bill)", row_text, re.IGNORECASE):
                     cand = _extract_first_float(
                         row_text,
-                        r"(?:%|yield|rate|bcr)[^\d]{0,20}([0-9]{1,2}\.[0-9]{1,4})",
+                        r"(?:cut[\s\-]*off|yield|rate|%)[^\d]{0,20}([0-9]{1,2}\.[0-9]{1,4})",
                         min_val=2.0,
                         max_val=25.0,
                     )
-                    if cand is None and "bcr91" in url:
+                    if cand is None:
                         cand = _extract_first_float(
                             row_text,
                             r"\b([0-9]{1,2}\.[0-9]{2,4})\b",
