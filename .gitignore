@@ -51,3 +51,9 @@ app.*.map.json
 scraper/.env
 scraper/.venv/
 scraper/__pycache__/
+
+# Release signing & local Dart define secrets
+android/key.properties
+*.jks
+*.keystore
+env.json
