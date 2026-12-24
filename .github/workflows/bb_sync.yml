@@ -34,10 +34,10 @@ jobs:
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-      GEMINI_MODEL: gemini-3.8-flash
+      GEMINI_MODEL: gemini-3.1-flash-lite
       STORAGE_BUCKET: circular-pdfs
       MAX_CIRCULARS_PER_DEPT: "10"
-      MAX_SUMMARIES_PER_RUN: "10"
+      MAX_SUMMARIES_PER_RUN: "6"
 
     steps:
       - name: Check out repository

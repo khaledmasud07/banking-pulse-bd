@@ -25,7 +25,7 @@ SUPABASE_SERVICE_ROLE_KEY: Final[str] = os.getenv(
     "SUPABASE_SERVICE_ROLE_KEY", ""
 ).strip()
 GEMINI_API_KEY: Final[str] = os.getenv("GEMINI_API_KEY", "").strip()
-GEMINI_MODEL: Final[str] = os.getenv("GEMINI_MODEL", "gemini-3.8-flash").strip()
+GEMINI_MODEL: Final[str] = os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite").strip()
 STORAGE_BUCKET: Final[str] = os.getenv("STORAGE_BUCKET", "circular-pdfs").strip()
 REQUEST_TIMEOUT_SECONDS: Final[float] = float(
     os.getenv("REQUEST_TIMEOUT_SECONDS", "30")

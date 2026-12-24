@@ -16,6 +16,7 @@ import argparse
 import io
 import json
 import logging
+import time
 from datetime import datetime, timezone
 
 import httpx
@@ -103,6 +104,9 @@ Extracted PDF Text (may be empty):
             response_mime_type="application/json",
             response_schema=SummaryPayload,
             temperature=0.2,
+            automatic_function_calling=types.AutomaticFunctionCallingConfig(
+                disable=True
+            ),
         ),
     )
     if not response.text:
@@ -150,7 +154,14 @@ def sync_summaries(*, limit: int = MAX_SUMMARIES_PER_RUN, dry_run: bool = False)
         return 0
 
     logger.info("Found %d missing (circular, language) summaries.", len(missing))
-    ai_client = None if dry_run else genai.Client(api_key=GEMINI_API_KEY)
+    ai_client = (
+        None
+        if dry_run
+        else genai.Client(
+            api_key=GEMINI_API_KEY,
+            http_options=types.HttpOptions(timeout=45_000),
+        )
+    )
     excerpt_cache: dict[str, str] = {}
     saved = 0
 
@@ -171,9 +182,25 @@ def sync_summaries(*, limit: int = MAX_SUMMARIES_PER_RUN, dry_run: bool = False)
                     excerpt_cache[circ["id"]] = extract_pdf_excerpt(
                         http_client, circ.get("pdf_url", "")
                     )
-                payload = generate_one_summary(
-                    ai_client, circ, lang, excerpt_cache[circ["id"]]
-                )
+                payload = None
+                for attempt in range(2):
+                    try:
+                        payload = generate_one_summary(
+                            ai_client, circ, lang, excerpt_cache[circ["id"]]
+                        )
+                        break
+                    except Exception as err:
+                        if attempt == 0 and ("503" in str(err) or "429" in str(err)):
+                            logger.warning(
+                                "Retrying '%s' for %s after transient error: %s",
+                                lang,
+                                circ["circular_no"],
+                                err,
+                            )
+                            time.sleep(3)
+                            continue
+                        raise
+                assert payload is not None
                 supabase.table("circular_ai_summaries").upsert(
                     {
                         "circular_id": circ["id"],
