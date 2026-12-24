@@ -130,18 +130,27 @@ void main() {
       await tester.tap(find.text('Search'));
       await tester.pumpAndSettle();
 
+      expect(find.text('DEPARTMENT'), findsOneWidget);
+      expect(find.text('CIRCULAR NO.'), findsOneWidget);
+      expect(find.text('ISSUE DATE RANGE'), findsOneWidget);
       expect(find.text('RECENT SEARCHES'), findsOneWidget);
+
+      await tester.tap(find.text('BRPD').first);
+      await tester.pumpAndSettle();
+
       await tester.scrollUntilVisible(
-        find.text('BRPD').last,
+        find.text('BRPD Circular No. 14'),
         200,
         scrollable: find.byType(Scrollable).first,
       );
-      await tester.tap(find.text('BRPD').last);
-      await tester.pumpAndSettle();
-
       expect(find.text('BRPD Circular No. 14'), findsOneWidget);
 
-      // Open advanced filter sheet
+      // Scroll back up to open advanced filter sheet
+      await tester.scrollUntilVisible(
+        find.byIcon(CupertinoIcons.slider_horizontal_3),
+        -250,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.tap(find.byIcon(CupertinoIcons.slider_horizontal_3));
       await tester.pumpAndSettle();
       expect(find.text('Advanced Filters'), findsOneWidget);

@@ -20,9 +20,7 @@ abstract final class AppTextStyles {
     double? height,
     bool tabular = false,
   }) {
-    final fallback = <String>[
-      if (_banglaFontFamily != null) _banglaFontFamily!,
-    ];
+    final fallback = <String>[?_banglaFontFamily];
     return GoogleFonts.inter(
       fontSize: size,
       fontWeight: weight,

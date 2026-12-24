@@ -333,7 +333,9 @@ bool _matchesQuery(String rawQuery, Iterable<String> fields) {
 
 final searchResultsProvider = Provider<SearchResults>((ref) {
   final search = ref.watch(searchProvider);
-  final sourceCirculars = search.remoteCirculars ?? ref.watch(circularsDataProvider);
+  final localCirculars = ref.watch(circularsDataProvider);
+  final List<CircularModel> sourceCirculars =
+      search.remoteCirculars ?? localCirculars;
   final sourceArticles = ref.watch(newsArticlesProvider);
   final q = search.query;
   final noQ = search.circularNoQuery.trim().toLowerCase();
