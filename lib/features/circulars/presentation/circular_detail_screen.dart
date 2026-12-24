@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/providers/bookmarks_provider.dart';
+import '../../../core/services/pdf_launcher_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/utils/haptics.dart';
@@ -203,13 +204,14 @@ class CircularDetailScreen extends ConsumerWidget {
 
           const SizedBox(height: 14),
 
-          // Primary Action Bar (Phase 3 placeholders + active Bookmark & Share)
+          // Primary Action Bar (Google Drive PDF Viewer + AI Summary + Built-in Annotate)
           Row(
             children: [
               Expanded(
                 flex: 3,
                 child: BouncingTap(
-                  onTap: () => pushPdfViewer(context, circular),
+                  onTap: () =>
+                      PdfLauncherService.openCircularPdf(context, ref, circular),
                   child: Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 14,
@@ -230,7 +232,7 @@ class CircularDetailScreen extends ConsumerWidget {
                         const SizedBox(width: 7),
                         Flexible(
                           child: Text(
-                            'Open PDF & Annotate',
+                            'Open PDF',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: AppTextStyles.subheadline(brightness)
@@ -246,9 +248,9 @@ class CircularDetailScreen extends ConsumerWidget {
                   ),
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               Expanded(
-                flex: 2,
+                flex: 3,
                 child: BouncingTap(
                   onTap: () => showAiSummarySheet(context, circular: circular),
                   child: Container(
@@ -287,6 +289,31 @@ class CircularDetailScreen extends ConsumerWidget {
                           ),
                         ),
                       ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Semantics(
+                button: true,
+                label: 'Annotate PDF in built-in viewer',
+                child: BouncingTap(
+                  onTap: () => pushPdfViewer(context, circular),
+                  child: Container(
+                    width: 46,
+                    height: 46,
+                    decoration: BoxDecoration(
+                      color: AppColors.card(brightness),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: AppColors.border(brightness),
+                        width: 1,
+                      ),
+                    ),
+                    child: Icon(
+                      CupertinoIcons.pencil_outline,
+                      size: 19,
+                      color: AppColors.textPrimary(brightness),
                     ),
                   ),
                 ),

@@ -96,7 +96,7 @@ void main() {
       await tester.tap(find.text('BRPD Circular No. 14').first);
       await tester.pumpAndSettle();
 
-      expect(find.text('Open PDF & Annotate'), findsOneWidget);
+      expect(find.text('Open PDF'), findsOneWidget);
       expect(find.text('AI Summary'), findsOneWidget);
 
       // Scroll to Policy History & Amendments timeline
@@ -131,7 +131,12 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('RECENT SEARCHES'), findsOneWidget);
-      await tester.tap(find.text('BRPD 14'));
+      await tester.scrollUntilVisible(
+        find.text('BRPD').last,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.text('BRPD').last);
       await tester.pumpAndSettle();
 
       expect(find.text('BRPD Circular No. 14'), findsOneWidget);

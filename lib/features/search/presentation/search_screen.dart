@@ -8,7 +8,9 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/utils/haptics.dart';
 import '../../../core/widgets/glass_container.dart';
+import '../../../core/widgets/ios_modal_sheet.dart';
 import '../../../core/widgets/ios_screen_header.dart';
+import '../../circulars/models/circular_model.dart';
 import '../../circulars/presentation/circular_detail_screen.dart';
 import '../../circulars/presentation/widgets/circular_card.dart';
 import '../../news/presentation/news_reader_screen.dart';
@@ -16,8 +18,11 @@ import '../../news/presentation/widgets/news_card.dart';
 import '../providers/search_provider.dart';
 import 'widgets/search_filter_sheet.dart';
 
-/// Phase 2 Advanced Search Tab with frosted-glass debounced search, segmented
-/// scope control, multi-criteria filter sheet, and recent search chips.
+/// Upgraded Search Tab modeled after `bb.org.bd`'s official circular search:
+/// - Department pill selector (`All`, `BRPD`, `FEID`, `DOS`, `DFIM`, `PSD`, `SMESPD`, `ACD`)
+/// - Circular No. input
+/// - From Date & To Date iOS `CupertinoDatePicker` selectors
+/// - Keyword / Title real-time debounced Supabase search bar
 class SearchScreen extends ConsumerStatefulWidget {
   const SearchScreen({super.key});
 
@@ -26,25 +31,35 @@ class SearchScreen extends ConsumerStatefulWidget {
 }
 
 class _SearchScreenState extends ConsumerState<SearchScreen> {
-  final TextEditingController _controller = TextEditingController();
+  final TextEditingController _keywordController = TextEditingController();
+  final TextEditingController _circularNoController = TextEditingController();
   Timer? _debounce;
 
   @override
   void dispose() {
     _debounce?.cancel();
-    _controller.dispose();
+    _keywordController.dispose();
+    _circularNoController.dispose();
     super.dispose();
   }
 
-  void _onQueryChanged(String value) {
+  void _onKeywordChanged(String value) {
     _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 220), () {
+    _debounce = Timer(const Duration(milliseconds: 260), () {
       if (!mounted) return;
       ref.read(searchProvider.notifier).setQuery(value);
     });
   }
 
-  void _submitQuery(String value) {
+  void _onCircularNoChanged(String value) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 260), () {
+      if (!mounted) return;
+      ref.read(searchProvider.notifier).setCircularNoQuery(value);
+    });
+  }
+
+  void _submitKeyword(String value) {
     _debounce?.cancel();
     ref.read(searchProvider.notifier).setQuery(value);
     ref.read(searchProvider.notifier).recordRecent(value);
@@ -53,19 +68,88 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   void _applyChip(String term) {
     AppHaptics.light();
     _debounce?.cancel();
-    _controller.text = term;
-    _controller.selection = TextSelection.fromPosition(
+    _keywordController.text = term;
+    _keywordController.selection = TextSelection.fromPosition(
       TextPosition(offset: term.length),
     );
     ref.read(searchProvider.notifier).setQuery(term);
     ref.read(searchProvider.notifier).recordRecent(term);
   }
 
-  void _clearQuery() {
+  void _resetAll() {
     AppHaptics.selection();
     _debounce?.cancel();
-    _controller.clear();
-    ref.read(searchProvider.notifier).setQuery('');
+    _keywordController.clear();
+    _circularNoController.clear();
+    ref.read(searchProvider.notifier).resetAllCriteria();
+  }
+
+  Future<void> _pickDate({required bool isFrom}) async {
+    AppHaptics.light();
+    final state = ref.read(searchProvider);
+    var temp = (isFrom ? state.fromDate : state.toDate) ?? DateTime.now();
+
+    final picked = await showIosModalSheet<DateTime>(
+      context: context,
+      builder: (sheetCtx) {
+        final brightness = Theme.of(sheetCtx).brightness;
+        final accent = AppColors.accent(brightness);
+        return SizedBox(
+          height: 310,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+                child: Row(
+                  children: [
+                    CupertinoButton(
+                      padding: EdgeInsets.zero,
+                      onPressed: () => Navigator.of(sheetCtx).pop(),
+                      child: const Text('Cancel'),
+                    ),
+                    Expanded(
+                      child: Text(
+                        isFrom ? 'From Date' : 'To Date',
+                        textAlign: TextAlign.center,
+                        style: AppTextStyles.headline(brightness),
+                      ),
+                    ),
+                    CupertinoButton(
+                      padding: EdgeInsets.zero,
+                      onPressed: () => Navigator.of(sheetCtx).pop(temp),
+                      child: Text(
+                        'Done',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: accent,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: CupertinoDatePicker(
+                  mode: CupertinoDatePickerMode.date,
+                  initialDateTime: temp,
+                  minimumDate: DateTime(2015, 1, 1),
+                  maximumDate: DateTime(2028, 12, 31),
+                  onDateTimeChanged: (dt) => temp = dt,
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+
+    if (picked != null && mounted) {
+      if (isFrom) {
+        ref.read(searchProvider.notifier).setFromDate(picked);
+      } else {
+        ref.read(searchProvider.notifier).setToDate(picked);
+      }
+    }
   }
 
   Future<void> _openFilterSheet() async {
@@ -87,9 +171,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final isDark = brightness == Brightness.dark;
     final accent = AppColors.accent(brightness);
     final bottomSpace = MediaQuery.paddingOf(context).bottom + 104;
-
-    final hasActiveSearch =
-        searchState.query.trim().isNotEmpty || searchState.filters.hasAny;
+    final deptChoices = <BbDepartment?>[null, ...BbDepartment.values];
 
     return ColoredBox(
       color: AppColors.background(brightness),
@@ -107,13 +189,13 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             ),
             sliver: const SliverToBoxAdapter(
               child: IosScreenHeader(
-                eyebrow: 'DISCOVER',
+                eyebrow: 'BANGLADESH BANK DIRECTORY',
                 title: 'Search',
               ),
             ),
           ),
 
-          // Frosted-glass search input + Advanced Filter button
+          // Keyword / Title Real-Time Search Bar + More Filters Button
           SliverPadding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             sliver: SliverToBoxAdapter(
@@ -129,8 +211,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                       borderColor: AppColors.border(brightness),
                       shadows: const [],
                       child: CupertinoSearchTextField(
-                        controller: _controller,
-                        placeholder: 'BRPD 14, LC, NPL, or headline',
+                        controller: _keywordController,
+                        placeholder: 'Keyword or title (e.g. Loan, LC, NPL)',
                         padding: const EdgeInsets.symmetric(
                           horizontal: 10,
                           vertical: 11,
@@ -140,70 +222,41 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                         placeholderStyle:
                             AppTextStyles.body(brightness).copyWith(
                           color: AppColors.textTertiary(brightness),
-                          fontSize: 14.5,
+                          fontSize: 14,
                         ),
-                        onChanged: _onQueryChanged,
-                        onSubmitted: _submitQuery,
-                        onSuffixTap: _clearQuery,
+                        onChanged: _onKeywordChanged,
+                        onSubmitted: _submitKeyword,
+                        onSuffixTap: () {
+                          _debounce?.cancel();
+                          _keywordController.clear();
+                          ref.read(searchProvider.notifier).setQuery('');
+                        },
                       ),
                     ),
                   ),
                   const SizedBox(width: 10),
-                  Semantics(
-                    button: true,
-                    label: 'Open advanced search filters',
-                    child: GestureDetector(
-                      onTap: _openFilterSheet,
-                      child: Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          Container(
-                            width: 44,
-                            height: 44,
-                            decoration: BoxDecoration(
-                              color: searchState.filters.hasAny
-                                  ? accent
-                                  : AppColors.card(brightness),
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(
-                                color: searchState.filters.hasAny
-                                    ? accent
-                                    : AppColors.border(brightness),
-                                width: 1,
-                              ),
-                            ),
-                            child: Icon(
-                              CupertinoIcons.slider_horizontal_3,
-                              size: 20,
-                              color: searchState.filters.hasAny
-                                  ? Colors.white
-                                  : AppColors.textPrimary(brightness),
-                            ),
-                          ),
-                          if (searchState.filters.hasAny)
-                            Positioned(
-                              top: -4,
-                              right: -4,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 5.5,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: AppColors.brandEmerald(brightness),
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                                child: Text(
-                                  '${searchState.filters.activeFilterCount}',
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
+                  GestureDetector(
+                    onTap: _openFilterSheet,
+                    child: Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: searchState.filters.hasAny
+                            ? accent
+                            : AppColors.card(brightness),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: searchState.filters.hasAny
+                              ? accent
+                              : AppColors.border(brightness),
+                        ),
+                      ),
+                      child: Icon(
+                        CupertinoIcons.slider_horizontal_3,
+                        size: 20,
+                        color: searchState.filters.hasAny
+                            ? Colors.white
+                            : AppColors.textPrimary(brightness),
                       ),
                     ),
                   ),
@@ -212,9 +265,169 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             ),
           ),
 
+          // Official bb.org.bd-style iOS Filter Panel
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            sliver: SliverToBoxAdapter(
+              child: Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: AppColors.card(brightness),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: AppColors.border(brightness),
+                    width: 1,
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Text(
+                          'DEPARTMENT',
+                          style: AppTextStyles.categoryTag(brightness),
+                        ),
+                        const Spacer(),
+                        if (searchState.hasDirectCriteria)
+                          GestureDetector(
+                            onTap: _resetAll,
+                            child: Text(
+                              'Reset All',
+                              style: AppTextStyles.caption(brightness).copyWith(
+                                color: AppColors.negative(brightness),
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      height: 34,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: deptChoices.length,
+                        separatorBuilder: (_, _) => const SizedBox(width: 6),
+                        itemBuilder: (context, i) {
+                          final dept = deptChoices[i];
+                          final selected = searchState.selectedDepartment == dept;
+                          final chipColor = dept?.colorFor(brightness) ?? accent;
+                          return GestureDetector(
+                            onTap: () {
+                              AppHaptics.light();
+                              ref
+                                  .read(searchProvider.notifier)
+                                  .setDepartment(dept);
+                            },
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 180),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: selected
+                                    ? chipColor
+                                    : AppColors.neutralFill(brightness),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              alignment: Alignment.center,
+                              child: Text(
+                                dept?.code ?? 'All',
+                                style: AppTextStyles.caption(brightness)
+                                    .copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  color: selected
+                                      ? Colors.white
+                                      : AppColors.textPrimary(brightness),
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+
+                    // Circular No. input
+                    Text(
+                      'CIRCULAR NO.',
+                      style: AppTextStyles.categoryTag(brightness),
+                    ),
+                    const SizedBox(height: 6),
+                    CupertinoTextField(
+                      controller: _circularNoController,
+                      placeholder: 'e.g. 14, BRPD 43, Letter No. 22',
+                      clearButtonMode: OverlayVisibilityMode.editing,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 9,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.secondaryCard(brightness),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: AppColors.border(brightness),
+                        ),
+                      ),
+                      style: AppTextStyles.body(brightness).copyWith(
+                        fontSize: 14,
+                      ),
+                      onChanged: _onCircularNoChanged,
+                    ),
+                    const SizedBox(height: 12),
+
+                    // Date Range: From Date & To Date pickers
+                    Text(
+                      'ISSUE DATE RANGE',
+                      style: AppTextStyles.categoryTag(brightness),
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _DateFieldButton(
+                            label: 'From Date',
+                            value: searchState.fromDate != null
+                                ? formatShortDate(searchState.fromDate!)
+                                : null,
+                            onTap: () => _pickDate(isFrom: true),
+                            onClear: () {
+                              AppHaptics.selection();
+                              ref
+                                  .read(searchProvider.notifier)
+                                  .setFromDate(null);
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _DateFieldButton(
+                            label: 'To Date',
+                            value: searchState.toDate != null
+                                ? formatShortDate(searchState.toDate!)
+                                : null,
+                            onTap: () => _pickDate(isFrom: false),
+                            onClear: () {
+                              AppHaptics.selection();
+                              ref
+                                  .read(searchProvider.notifier)
+                                  .setToDate(null);
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+
           // Segmented Scope Switcher (All / Circulars / News)
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
             sliver: SliverToBoxAdapter(
               child: SizedBox(
                 width: double.infinity,
@@ -245,10 +458,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             ),
           ),
 
-          // Recent Searches section when search bar is empty
-          if (!hasActiveSearch) ...[
+          // Recent Searches when no criteria are active
+          if (!searchState.hasDirectCriteria &&
+              searchState.recentSearches.isNotEmpty) ...[
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
               sliver: SliverToBoxAdapter(
                 child: Row(
                   children: [
@@ -257,137 +471,75 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                       style: AppTextStyles.categoryTag(brightness),
                     ),
                     const Spacer(),
-                    if (searchState.recentSearches.isNotEmpty)
-                      GestureDetector(
-                        onTap: () {
-                          AppHaptics.selection();
-                          ref
-                              .read(searchProvider.notifier)
-                              .clearRecentSearches();
-                        },
-                        child: Text(
-                          'Clear',
-                          style: AppTextStyles.caption(brightness).copyWith(
-                            color: accent,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-            if (searchState.recentSearches.isNotEmpty)
-              SliverPadding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                sliver: SliverToBoxAdapter(
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: searchState.recentSearches.map((term) {
-                      return GestureDetector(
-                        onTap: () => _applyChip(term),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 7.5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.card(brightness),
-                            borderRadius: BorderRadius.circular(999),
-                            border: Border.all(
-                              color: AppColors.border(brightness),
-                              width: 1,
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                CupertinoIcons.clock,
-                                size: 12.5,
-                                color: AppColors.textTertiary(brightness),
-                              ),
-                              const SizedBox(width: 5.5),
-                              Text(
-                                term,
-                                style: AppTextStyles.subheadline(brightness)
-                                    .copyWith(
-                                  fontWeight: FontWeight.w500,
-                                  color: AppColors.textPrimary(brightness),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    }).toList(),
-                  ),
-                ),
-              )
-            else
-              SliverPadding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                sliver: SliverToBoxAdapter(
-                  child: Text(
-                    'No recent searches.',
-                    style: AppTextStyles.caption(brightness),
-                  ),
-                ),
-              ),
-          ],
-
-          // Active Filters bar (when filters are active)
-          if (searchState.filters.hasAny)
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-              sliver: SliverToBoxAdapter(
-                child: Row(
-                  children: [
-                    Icon(
-                      CupertinoIcons.line_horizontal_3_decrease,
-                      size: 13,
-                      color: accent,
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
+                    GestureDetector(
+                      onTap: () {
+                        AppHaptics.selection();
+                        ref
+                            .read(searchProvider.notifier)
+                            .clearRecentSearches();
+                      },
                       child: Text(
-                        '${searchState.filters.activeFilterCount} filter${searchState.filters.activeFilterCount == 1 ? '' : 's'} active',
+                        'Clear',
                         style: AppTextStyles.caption(brightness).copyWith(
                           color: accent,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
-                    GestureDetector(
-                      onTap: () {
-                        AppHaptics.selection();
-                        ref.read(searchProvider.notifier).resetFilters();
-                      },
-                      child: Text(
-                        'Reset filters',
-                        style: AppTextStyles.caption(brightness).copyWith(
-                          color: AppColors.negative(brightness),
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
                   ],
                 ),
               ),
             ),
+            SliverPadding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              sliver: SliverToBoxAdapter(
+                child: Wrap(
+                  spacing: 7,
+                  runSpacing: 7,
+                  children: searchState.recentSearches.map((term) {
+                    return GestureDetector(
+                      onTap: () => _applyChip(term),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 11,
+                          vertical: 6.5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.card(brightness),
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: AppColors.border(brightness),
+                          ),
+                        ),
+                        child: Text(
+                          term,
+                          style: AppTextStyles.caption(brightness).copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textPrimary(brightness),
+                          ),
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ),
+            ),
+          ],
 
-          // Live Results summary header
+          // Live Results Header
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 18, 16, 10),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 10),
             sliver: SliverToBoxAdapter(
               child: Row(
                 children: [
                   Text(
-                    hasActiveSearch ? 'RESULTS' : 'BROWSE ALL',
+                    searchState.hasDirectCriteria ? 'RESULTS' : 'BROWSE ALL',
                     style: AppTextStyles.categoryTag(brightness),
                   ),
+                  if (searchState.isSearchingRemote) ...[
+                    const SizedBox(width: 8),
+                    const CupertinoActivityIndicator(radius: 7),
+                  ],
                   const Spacer(),
                   Text(
                     '${results.totalCount} found',
@@ -407,10 +559,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   decoration: BoxDecoration(
                     color: AppColors.card(brightness),
                     borderRadius: BorderRadius.circular(22),
-                    border: Border.all(
-                      color: AppColors.border(brightness),
-                      width: 1,
-                    ),
+                    border: Border.all(color: AppColors.border(brightness)),
                   ),
                   child: Column(
                     children: [
@@ -426,7 +575,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Try a broader keyword or clear active filters.',
+                        'Try adjusting the department, circular number, or date range.',
                         textAlign: TextAlign.center,
                         style: AppTextStyles.callout(brightness),
                       ),
@@ -436,20 +585,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               ),
             )
           else ...[
-            if (results.circulars.isNotEmpty) ...[
-              if (searchState.scope == SearchScope.all)
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
-                  sliver: SliverToBoxAdapter(
-                    child: Text(
-                      'Circulars (${results.circulars.length})',
-                      style: AppTextStyles.subheadline(brightness).copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textPrimary(brightness),
-                      ),
-                    ),
-                  ),
-                ),
+            if (results.circulars.isNotEmpty)
               SliverPadding(
                 padding: EdgeInsets.fromLTRB(
                   16,
@@ -469,7 +605,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   },
                 ),
               ),
-            ],
             if (results.articles.isNotEmpty) ...[
               if (searchState.scope == SearchScope.all)
                 SliverPadding(
@@ -501,6 +636,75 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             ],
           ],
         ],
+      ),
+    );
+  }
+}
+
+class _DateFieldButton extends StatelessWidget {
+  const _DateFieldButton({
+    required this.label,
+    required this.value,
+    required this.onTap,
+    required this.onClear,
+  });
+
+  final String label;
+  final String? value;
+  final VoidCallback onTap;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    final brightness = Theme.of(context).brightness;
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+        decoration: BoxDecoration(
+          color: AppColors.secondaryCard(brightness),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: value != null
+                ? AppColors.accent(brightness).withValues(alpha: 0.45)
+                : AppColors.border(brightness),
+          ),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              CupertinoIcons.calendar,
+              size: 14,
+              color: value != null
+                  ? AppColors.accent(brightness)
+                  : AppColors.textTertiary(brightness),
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                value ?? label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTextStyles.caption(brightness).copyWith(
+                  fontSize: 12,
+                  fontWeight: value != null ? FontWeight.w600 : FontWeight.w500,
+                  color: value != null
+                      ? AppColors.textPrimary(brightness)
+                      : AppColors.textTertiary(brightness),
+                ),
+              ),
+            ),
+            if (value != null)
+              GestureDetector(
+                onTap: onClear,
+                child: Icon(
+                  CupertinoIcons.clear_circled_solid,
+                  size: 15,
+                  color: AppColors.textTertiary(brightness),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

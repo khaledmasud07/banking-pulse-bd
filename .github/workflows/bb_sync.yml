@@ -71,6 +71,14 @@ jobs:
             python scrape_dashboard.py
           fi
 
+      - name: Sync Bangla & English banking news
+        run: |
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            python scrape_news.py --dry-run
+          else
+            python scrape_news.py
+          fi
+
       - name: Generate missing EN/BN AI summaries
         if: ${{ inputs.skip_summaries != true }}
         run: |

@@ -113,6 +113,7 @@ class CircularModel {
     this.complianceDeadline,
     this.amendmentChainId,
     this.amendments = const [],
+    this.pdfUrl,
   });
 
   final String id;
@@ -129,6 +130,7 @@ class CircularModel {
   final int pageCount;
   final String? amendmentChainId;
   final List<AmendmentNode> amendments;
+  final String? pdfUrl;
 
   bool get hasDeadline => complianceDeadline != null;
 

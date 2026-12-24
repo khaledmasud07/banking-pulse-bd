@@ -80,12 +80,30 @@ class OfflineCacheService {
   }) async {
     try {
       Uint8List bytes;
-      if (remoteUrl != null && remoteUrl.trim().isNotEmpty) {
-        final response = await _client
-            .get(Uri.parse(remoteUrl))
-            .timeout(const Duration(seconds: 15));
-        if (response.statusCode != 200) return null;
-        bytes = response.bodyBytes;
+      final effectiveUrl = (remoteUrl ?? circular.pdfUrl)?.trim();
+      if (effectiveUrl != null && effectiveUrl.startsWith('http')) {
+        try {
+          final response = await _client
+              .get(Uri.parse(effectiveUrl))
+              .timeout(const Duration(seconds: 20));
+          if (response.statusCode == 200 && response.bodyBytes.isNotEmpty) {
+            bytes = response.bodyBytes;
+          } else {
+            final assetPath = PdfAssetResolver.resolve(circular);
+            final data = await rootBundle.load(assetPath);
+            bytes = data.buffer.asUint8List(
+              data.offsetInBytes,
+              data.lengthInBytes,
+            );
+          }
+        } catch (_) {
+          final assetPath = PdfAssetResolver.resolve(circular);
+          final data = await rootBundle.load(assetPath);
+          bytes = data.buffer.asUint8List(
+            data.offsetInBytes,
+            data.lengthInBytes,
+          );
+        }
       } else {
         final assetPath = PdfAssetResolver.resolve(circular);
         final data = await rootBundle.load(assetPath);

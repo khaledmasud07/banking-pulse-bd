@@ -50,6 +50,118 @@ class CircularsRepository {
     }
   }
 
+  /// Real-time Supabase search modeled after `bb.org.bd`'s circular search:
+  /// filters by department (`eq`), circular number (`ilike`), keyword/title
+  /// (`or(ilike)`), and issue date range (`gte`/`lte`).
+  Future<List<CircularModel>> searchCirculars({
+    BbDepartment? department,
+    String circularNo = '',
+    String keyword = '',
+    DateTime? fromDate,
+    DateTime? toDate,
+  }) async {
+    final client = _client;
+    final cleanNo = circularNo.trim();
+    final cleanKw = keyword.trim();
+
+    if (client == null) {
+      return _filterLocalCirculars(
+        MockCircularsData.circulars,
+        department: department,
+        circularNo: cleanNo,
+        keyword: cleanKw,
+        fromDate: fromDate,
+        toDate: toDate,
+      );
+    }
+
+    try {
+      var query = client.from('circulars').select();
+
+      if (department != null) {
+        query = query.eq('department', department.code);
+      }
+      if (cleanNo.isNotEmpty) {
+        final safeNo = cleanNo.replaceAll(',', ' ');
+        query = query.ilike('circular_no', '%$safeNo%');
+      }
+      if (cleanKw.isNotEmpty) {
+        final safeKw = cleanKw.replaceAll(',', ' ');
+        query = query.or('title.ilike.%$safeKw%,circular_no.ilike.%$safeKw%');
+      }
+      if (fromDate != null) {
+        query = query.gte(
+          'issue_date',
+          _isoDate(fromDate),
+        );
+      }
+      if (toDate != null) {
+        query = query.lte(
+          'issue_date',
+          _isoDate(toDate),
+        );
+      }
+
+      final rows = await query.order('issue_date', ascending: false).limit(60);
+      return rows
+          .map((raw) => _mapCircularRow(Map<String, dynamic>.from(raw), const []))
+          .toList(growable: false);
+    } catch (_) {
+      return _filterLocalCirculars(
+        MockCircularsData.circulars,
+        department: department,
+        circularNo: cleanNo,
+        keyword: cleanKw,
+        fromDate: fromDate,
+        toDate: toDate,
+      );
+    }
+  }
+
+  String _isoDate(DateTime dt) =>
+      '${dt.year.toString().padLeft(4, '0')}-'
+      '${dt.month.toString().padLeft(2, '0')}-'
+      '${dt.day.toString().padLeft(2, '0')}';
+
+  List<CircularModel> _filterLocalCirculars(
+    List<CircularModel> source, {
+    BbDepartment? department,
+    required String circularNo,
+    required String keyword,
+    DateTime? fromDate,
+    DateTime? toDate,
+  }) {
+    final noLower = circularNo.toLowerCase();
+    final kwTokens = keyword
+        .toLowerCase()
+        .split(RegExp(r'\s+'))
+        .where((t) => t.isNotEmpty)
+        .toList(growable: false);
+
+    return source.where((c) {
+      if (department != null && c.department != department) return false;
+      if (noLower.isNotEmpty &&
+          !c.circularNumber.toLowerCase().contains(noLower)) {
+        return false;
+      }
+      if (fromDate != null) {
+        final start = DateTime(fromDate.year, fromDate.month, fromDate.day);
+        if (c.issueDate.isBefore(start)) return false;
+      }
+      if (toDate != null) {
+        final end = DateTime(toDate.year, toDate.month, toDate.day, 23, 59, 59);
+        if (c.issueDate.isAfter(end)) return false;
+      }
+      if (kwTokens.isNotEmpty) {
+        final hay = '${c.circularNumber} ${c.title} ${c.department.code} '
+                '${c.keywords.join(' ')}'
+            .toLowerCase();
+        if (!kwTokens.every(hay.contains)) return false;
+      }
+      return true;
+    }).toList(growable: false);
+  }
+
   /// Reads a pre-generated summary from `public.circular_ai_summaries` if
   /// Supabase is configured and a row exists for `(circularId, language)`.
   Future<AiSummaryModel?> fetchCachedAiSummary({
@@ -134,6 +246,7 @@ class CircularsRepository {
       keywords: tags.isNotEmpty ? tags : (mockMatch?.keywords ?? const []),
       pageCount: mockMatch?.pageCount ?? 6,
       amendments: nodes.isNotEmpty ? nodes : (mockMatch?.amendments ?? const []),
+      pdfUrl: row['pdf_url'] as String?,
     );
   }
 

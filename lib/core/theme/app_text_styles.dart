@@ -6,6 +6,12 @@ import 'app_colors.dart';
 /// iOS HIG-aligned typography scale using Inter (visually close to SF Pro)
 /// with tabular figures for financial metrics.
 abstract final class AppTextStyles {
+  static final RegExp _bengaliPattern = RegExp(r'[\u0980-\u09FF]');
+
+  static bool containsBangla(String text) => _bengaliPattern.hasMatch(text);
+
+  static String? get _banglaFontFamily => GoogleFonts.notoSansBengali().fontFamily;
+
   static TextStyle _base({
     required double size,
     required FontWeight weight,
@@ -14,6 +20,9 @@ abstract final class AppTextStyles {
     double? height,
     bool tabular = false,
   }) {
+    final fallback = <String>[
+      if (_banglaFontFamily != null) _banglaFontFamily!,
+    ];
     return GoogleFonts.inter(
       fontSize: size,
       fontWeight: weight,
@@ -21,7 +30,7 @@ abstract final class AppTextStyles {
       letterSpacing: letterSpacing,
       height: height,
       fontFeatures: tabular ? const [FontFeature.tabularFigures()] : null,
-    );
+    ).copyWith(fontFamilyFallback: fallback);
   }
 
   static TextStyle largeTitle(Brightness b) => _base(

@@ -54,6 +54,7 @@ scraper/__pycache__/
 
 # Release signing & local Dart define secrets
 android/key.properties
+android/.kotlin/
 *.jks
 *.keystore
 env.json
