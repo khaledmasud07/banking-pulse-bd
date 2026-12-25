@@ -109,11 +109,13 @@ class CircularModel {
     required this.effectiveDate,
     required this.status,
     required this.keywords,
-    required this.pageCount,
+    this.pageCount,
     this.complianceDeadline,
     this.amendmentChainId,
     this.amendments = const [],
     this.pdfUrl,
+    this.isMaster = false,
+    this.masterCategory,
   });
 
   final String id;
@@ -127,16 +129,37 @@ class CircularModel {
   final DateTime? complianceDeadline;
   final CircularStatus status;
   final List<String> keywords;
-  final int pageCount;
+  final int? pageCount;
   final String? amendmentChainId;
   final List<AmendmentNode> amendments;
   final String? pdfUrl;
+  final bool isMaster;
+  final String? masterCategory;
 
   bool get hasDeadline => complianceDeadline != null;
 
   bool get isAmendedTag =>
       status == CircularStatus.amended ||
       status == CircularStatus.supersedesPrevious;
+
+  /// Returns the latest newer circular node in [amendments] that replaces or
+  /// amends this circular, when this circular is `superseded` or `amended`.
+  AmendmentNode? get replacingCircular {
+    if (status != CircularStatus.superseded &&
+        status != CircularStatus.amended) {
+      return null;
+    }
+    final idx = amendments.indexWhere((n) => n.circularId == id);
+    if (idx != -1 && idx < amendments.length - 1) {
+      return amendments.last;
+    }
+    for (final node in amendments.reversed) {
+      if (node.circularId != id && node.year >= issueDate.year) {
+        return node;
+      }
+    }
+    return null;
+  }
 
   String get formattedIssueDate => formatShortDate(issueDate);
   String get formattedEffectiveDate => formatShortDate(effectiveDate);

@@ -7,12 +7,8 @@ import '../../features/ai_summary/models/ai_summary_model.dart';
 import '../../features/circulars/models/circular_model.dart';
 import '../repositories/circulars_repository.dart';
 
-/// Generates, caches, and retrieves structured Bangla/English summaries for
+/// Generates, caches, and retrieves banker-grade Bangla/English summaries for
 /// Bangladesh Bank circulars via Supabase cache + Gemini REST API.
-///
-/// Pass `--dart-define=GEMINI_API_KEY=<key>` at build/run time to enable live
-/// generation. When empty or unreachable, falls back gracefully to realistic
-/// offline mock summaries.
 class GeminiSummaryService {
   GeminiSummaryService({
     http.Client? client,
@@ -32,7 +28,7 @@ class GeminiSummaryService {
   static bool get hasApiKey => _apiKey.trim().isNotEmpty;
 
   String _cacheKey(String circularId, AiSummaryLanguage language) =>
-      'ai_summary_${circularId}_${language.code}';
+      'ai_summary_v2_${circularId}_${language.code}';
 
   Future<AiSummaryModel?> readCached(
     String circularId,
@@ -83,8 +79,7 @@ class GeminiSummaryService {
     if (hasApiKey) {
       live = await _fetchFromGemini(circular, language);
     } else {
-      // Brief shimmer pause so loading state feels smooth and intentional.
-      await Future<void>.delayed(const Duration(milliseconds: 420));
+      await Future<void>.delayed(const Duration(milliseconds: 360));
     }
 
     final result = live ?? _buildFallback(circular, language);
@@ -98,10 +93,10 @@ class GeminiSummaryService {
   ) async {
     final langInstruction = language == AiSummaryLanguage.bangla
         ? 'Respond strictly in professional Bangladeshi banking Bangla (বাংলা).'
-        : 'Respond strictly in concise, executive banking English.';
+        : 'Respond strictly in concise, banker-grade executive English.';
 
     final prompt = '''
-You are a senior banking compliance analyst summarizing a Bangladesh Bank circular for busy bank executives.
+You are a senior banking compliance & treasury analyst summarizing a Bangladesh Bank circular for bank CXOs, branch managers, and risk teams.
 $langInstruction
 
 Circular Number: ${circular.circularNumber}
@@ -113,12 +108,17 @@ Compliance Deadline: ${circular.formattedDeadline ?? 'None specified'}
 Summary: ${circular.summary}
 Directives:
 ${circular.keyHighlights.map((e) => '- $e').join('\n')}
+Linked History:
+${circular.amendments.map((n) => '- ${n.circularNumber} (${n.stageLabel}): ${n.note}').join('\n')}
 
-Return JSON with:
-- keyTakeaways: array of 3 to 4 crisp bullet points
-- affectedParties: array of 3 to 4 short tags (e.g., "Scheduled Banks", "AD Branches", "Risk Committees")
-- actionRequired: 1-2 sentence concrete compliance action
-- deadlineText: short deadline phrase or null if none
+Return structured JSON with:
+- executiveSummary: 2 to 3 crisp sentences explaining the core directive.
+- whatChanged: array of 3 to 4 bullets comparing old vs. new rules where applicable.
+- practicalImpact: object with keys credit, treasury, forex_ad, compliance (1 crisp line each).
+- affectedParties: array of 3 to 5 short tags.
+- actionItems: array of 2 to 3 mandatory compliance actions and deadlines.
+- referencedCirculars: array of referenced or superseded circular numbers.
+- deadlineText: short deadline phrase or null if none.
 ''';
 
     final uri = Uri.parse(
@@ -140,31 +140,50 @@ Return JSON with:
               ],
               'generationConfig': {
                 'responseMimeType': 'application/json',
-                'temperature': 0.25,
+                'temperature': 0.2,
                 'responseSchema': {
                   'type': 'OBJECT',
                   'properties': {
-                    'keyTakeaways': {
+                    'executiveSummary': {'type': 'STRING'},
+                    'whatChanged': {
                       'type': 'ARRAY',
                       'items': {'type': 'STRING'},
+                    },
+                    'practicalImpact': {
+                      'type': 'OBJECT',
+                      'properties': {
+                        'credit': {'type': 'STRING'},
+                        'treasury': {'type': 'STRING'},
+                        'forex_ad': {'type': 'STRING'},
+                        'compliance': {'type': 'STRING'},
+                      },
                     },
                     'affectedParties': {
                       'type': 'ARRAY',
                       'items': {'type': 'STRING'},
                     },
-                    'actionRequired': {'type': 'STRING'},
+                    'actionItems': {
+                      'type': 'ARRAY',
+                      'items': {'type': 'STRING'},
+                    },
+                    'referencedCirculars': {
+                      'type': 'ARRAY',
+                      'items': {'type': 'STRING'},
+                    },
                     'deadlineText': {'type': 'STRING', 'nullable': true},
                   },
                   'required': [
-                    'keyTakeaways',
+                    'executiveSummary',
+                    'whatChanged',
+                    'practicalImpact',
                     'affectedParties',
-                    'actionRequired',
+                    'actionItems',
                   ],
                 },
               },
             }),
           )
-          .timeout(const Duration(seconds: 15));
+          .timeout(const Duration(seconds: 18));
 
       if (response.statusCode != 200) return null;
 
@@ -178,19 +197,41 @@ Return JSON with:
       if (text == null || text.isEmpty) return null;
 
       final parsed = jsonDecode(text) as Map<String, dynamic>;
+      final whatChanged = (parsed['whatChanged'] as List<dynamic>? ?? const [])
+          .map((e) => e.toString())
+          .take(4)
+          .toList(growable: false);
+      final actionItems = (parsed['actionItems'] as List<dynamic>? ?? const [])
+          .map((e) => e.toString())
+          .take(4)
+          .toList(growable: false);
+      final rawImpact =
+          parsed['practicalImpact'] as Map<String, dynamic>? ?? const {};
+      final impact = <String, String>{
+        for (final entry in rawImpact.entries)
+          if (entry.value != null && entry.value.toString().trim().isNotEmpty)
+            entry.key: entry.value.toString(),
+      };
+
       return AiSummaryModel(
         circularId: circular.id,
         language: language,
-        keyTakeaways: (parsed['keyTakeaways'] as List<dynamic>? ?? const [])
-            .map((e) => e.toString())
-            .take(4)
-            .toList(growable: false),
+        executiveSummary:
+            parsed['executiveSummary'] as String? ?? circular.summary,
+        keyTakeaways: whatChanged,
+        practicalImpact: impact,
         affectedParties:
             (parsed['affectedParties'] as List<dynamic>? ?? const [])
                 .map((e) => e.toString())
                 .take(5)
                 .toList(growable: false),
-        actionRequired: parsed['actionRequired'] as String? ?? circular.summary,
+        actionRequired: actionItems.join('\n'),
+        actionItems: actionItems,
+        referencedCirculars:
+            (parsed['referencedCirculars'] as List<dynamic>? ?? const [])
+                .map((e) => e.toString())
+                .take(6)
+                .toList(growable: false),
         deadlineText:
             (parsed['deadlineText'] as String?) ?? circular.formattedDeadline,
         generatedAt: DateTime.now(),
@@ -206,16 +247,30 @@ Return JSON with:
     AiSummaryLanguage language,
   ) {
     final affected = _affectedPartiesFor(circular.department, language);
+    final referenced = circular.amendments
+        .where((n) => n.circularId != circular.id)
+        .map((n) => n.circularNumber)
+        .toList(growable: false);
 
     if (language == AiSummaryLanguage.bangla) {
+      final exec =
+          '${circular.circularNumber} (${circular.department.code}) অনুযায়ী ${circular.title} বিষয়ে বাংলাদেশ ব্যাংক নতুন নীতিগত নির্দেশনা জারি করেছে। এটি ${circular.formattedEffectiveDate} থেকে কার্যকর হবে এবং ব্যাংকগুলোর অভ্যন্তরীণ ঝুঁকি ও রিপোর্টিং কাঠামোতে প্রযোজ্য হবে।';
+      final actionList = [
+        circular.hasDeadline
+            ? 'আগামী ${circular.formattedDeadline!} তারিখের মধ্যে অভ্যন্তরীণ যাচাই সম্পন্ন করে বাংলাদেশ ব্যাংকের পোর্টালে কমপ্লায়েন্স প্রতিবেদন দাখিল করুন।'
+            : 'কার্যকর তারিখ (${circular.formattedEffectiveDate}) অনুযায়ী সংশ্লিষ্ট শাখা ও প্রধান কার্যালয়ের এসওপি হালনাগাদ করুন।',
+        'সংশ্লিষ্ট ক্রেডিট, ট্রেজারি ও অডিট টিমের মধ্যে সার্কুলারের মূল পরিবর্তনগুলো অবিলম্বে প্রচার করুন।',
+      ];
       return AiSummaryModel(
         circularId: circular.id,
         language: language,
+        executiveSummary: exec,
         keyTakeaways: _banglaTakeaways(circular),
+        practicalImpact: _banglaImpact(circular.department),
         affectedParties: affected,
-        actionRequired: circular.hasDeadline
-            ? 'সংশ্লিষ্ট বিভাগকে ${circular.formattedDeadline!} তারিখের মধ্যে অভ্যন্তরীণ যাচাই সম্পন্ন করে বাংলাদেশ ব্যাংকের নির্ধারিত পোর্টালে প্রতিবেদন দাখিল করতে হবে।'
-            : 'নীতিমালাটি ${circular.formattedEffectiveDate} থেকে কার্যকর হয়েছে; সংশ্লিষ্ট শাখা ও ঝুঁকি ব্যবস্থাপনা টিমকে অভ্যন্তরীণ প্রক্রিয়া হালনাগাদ করার পরামর্শ দেওয়া হলো।',
+        actionRequired: actionList.first,
+        actionItems: actionList,
+        referencedCirculars: referenced,
         deadlineText: circular.formattedDeadline != null
             ? '${circular.formattedDeadline!} (বিকেল ৫:০০টা বিএসটি)'
             : null,
@@ -229,20 +284,76 @@ Return JSON with:
       ...circular.keyHighlights.take(3),
     ].take(4).toList(growable: false);
 
+    final actionList = [
+      circular.hasDeadline
+          ? 'Submit ${circular.department.code} compliance certification via Bangladesh Bank reporting portal prior to ${circular.formattedDeadline!}.'
+          : 'Update internal SOPs, branch checklists, and core banking parameters effective ${circular.formattedEffectiveDate}.',
+      'Circulate key policy shifts to Risk Management, Treasury/ALCO, and Internal Audit committees.',
+    ];
+
     return AiSummaryModel(
       circularId: circular.id,
       language: language,
+      executiveSummary:
+          '${circular.circularNumber} issued by ${circular.department.fullName} establishes updated operational standards effective ${circular.formattedEffectiveDate}. ${circular.summary}',
       keyTakeaways: takeaways,
+      practicalImpact: _englishImpact(circular.department),
       affectedParties: affected,
-      actionRequired: circular.hasDeadline
-          ? 'Complete internal compliance review and submit the required ${circular.department.code} certification through the Bangladesh Bank reporting portal prior to ${circular.formattedDeadline!}.'
-          : 'Align internal policy SOPs and branch checklists with this ${circular.department.code} directive effective ${circular.formattedEffectiveDate}.',
+      actionRequired: actionList.first,
+      actionItems: actionList,
+      referencedCirculars: referenced,
       deadlineText: circular.formattedDeadline != null
           ? '${circular.formattedDeadline!} (5:00 PM BST)'
           : null,
       generatedAt: DateTime.now(),
       isLiveGenerated: false,
     );
+  }
+
+  Map<String, String> _englishImpact(BbDepartment dept) {
+    return switch (dept) {
+      BbDepartment.brpd => const {
+          'credit': 'Tightens overdue aging buckets and loan upgrade criteria.',
+          'treasury': 'Higher specific provisioning may weigh on Q4 capital buffers.',
+          'forex_ad': 'Ensure FX-linked funded exposures follow updated classification.',
+          'compliance': 'Board-reviewed adequacy sign-off required quarterly.',
+        },
+      BbDepartment.feid => const {
+          'credit': 'Align import financing limits with updated cash LC margin brackets.',
+          'treasury': 'Weekly Net Open Position (NOP) reconciliation required.',
+          'forex_ad': 'AD branches must log overdue export bills via FEID portal.',
+          'compliance': 'Strict verification of export proceeds realization timelines.',
+        },
+      _ => const {
+          'credit': 'Review branch credit underwriting & portfolio classification rules.',
+          'treasury': 'Monitor CRR/SLR liquidity impact and ALCO pricing spreads.',
+          'forex_ad': 'Verify cross-border reporting alignment with AD desk logs.',
+          'compliance': 'Log circular acknowledgment and audit committee sign-off.',
+        },
+    };
+  }
+
+  Map<String, String> _banglaImpact(BbDepartment dept) {
+    return switch (dept) {
+      BbDepartment.brpd => const {
+          'credit': 'মেয়াদোত্তীর্ণ ঋণ শ্রেণিকরণ ও পুনঃতফসিল যাচাই কঠোর হবে।',
+          'treasury': 'প্রভিশনিং বৃদ্ধির কারণে মূলধন ও তারল্য পরিকল্পনায় সমন্বয় প্রয়োজন।',
+          'forex_ad': 'বৈদেশিক মুদ্রা-সংশ্লিষ্ট ঋণ হিসাবগুলো নতুন শ্রেণিকরণে আনতে হবে।',
+          'compliance': 'ত্রৈমাসিক ভিত্তিতে পরিচালনা পর্ষদের প্রভিশন সনদ দাখিল জরুরি।',
+        },
+      BbDepartment.feid => const {
+          'credit': 'আমদানি ঋণের এলসি মার্জিন নীতিমালার সাথে সমন্বয় করতে হবে।',
+          'treasury': 'সাপ্তাহিক নেট ওপেন পজিশন (NOP) সমন্বয় বাধ্যতামূলক।',
+          'forex_ad': 'এডি শাখাগুলোকে এফইআইডি পোর্টালে রপ্তানি বিল হালনাগাদ করতে হবে।',
+          'compliance': 'নির্ধারিত সময়ে রপ্তানি আয় প্রত্যাবাসন যাচাই করতে হবে।',
+        },
+      _ => const {
+          'credit': 'শাখা পর্যায়ে ঋণ বিতরণ ও ঝুঁকি যাচাই নীতিমালা হালনাগাদ করুন।',
+          'treasury': 'সিআরআর/এসএলআর ও তারল্য ব্যবস্থাপনায় প্রভাব পর্যালোচনা করুন।',
+          'forex_ad': 'প্রযোজ্য ক্ষেত্রে এডি শাখার রিপোর্টিংয়ে সামঞ্জস্য রাখুন।',
+          'compliance': 'অডিট কমিটি ও অভ্যন্তরীণ কমপ্লায়েন্স চেকলিস্টে অন্তর্ভুক্ত করুন।',
+        },
+    };
   }
 
   List<String> _banglaTakeaways(CircularModel circular) {

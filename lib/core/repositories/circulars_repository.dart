@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../features/ai_summary/models/ai_summary_model.dart';
 import '../../features/circulars/data/mock_circulars_data.dart';
 import '../../features/circulars/models/circular_model.dart';
+import '../services/offline_cache_service.dart';
 import '../services/supabase_config.dart';
 
 /// Fetches Bangladesh Bank circulars, amendment timelines, and cached Gemini
@@ -33,7 +34,7 @@ class CircularsRepository {
           (r['id'] as String): Map<String, dynamic>.from(r),
       };
 
-      return rows.map((raw) {
+      final mapped = rows.map((raw) {
         final row = Map<String, dynamic>.from(raw);
         final id = row['id'] as String;
         final nodes = _buildTimelineNodes(
@@ -45,6 +46,16 @@ class CircularsRepository {
         );
         return _mapCircularRow(row, nodes);
       }).toList(growable: false);
+
+      // Ensure pinned core Master Circulars are always available if missing remotely
+      final existingNos =
+          mapped.map((c) => c.circularNumber.toLowerCase()).toSet();
+      final missingMasters = MockCircularsData.circulars
+          .where((m) =>
+              m.isMaster &&
+              !existingNos.contains(m.circularNumber.toLowerCase()))
+          .toList(growable: false);
+      return [...mapped, ...missingMasters];
     } catch (_) {
       return MockCircularsData.circulars;
     }
@@ -181,16 +192,37 @@ class CircularsRepository {
 
       if (row == null) return null;
 
+      final rich = row['rich_summary'] as Map<String, dynamic>?;
+      final rawImpact = rich?['practical_impact'] as Map<String, dynamic>? ?? const {};
+      final impact = <String, String>{
+        for (final e in rawImpact.entries)
+          if (e.value != null && e.value.toString().trim().isNotEmpty)
+            e.key: e.value.toString(),
+      };
+      final actionItems = (rich?['action_items'] as List<dynamic>? ?? const [])
+          .map((e) => e.toString())
+          .toList(growable: false);
+      final actionRequired = row['action_required'] as String? ?? '';
+
       return AiSummaryModel(
         circularId: circularId,
         language: language,
+        executiveSummary: rich?['executive_summary'] as String? ?? '',
         keyTakeaways: (row['key_takeaways'] as List<dynamic>? ?? const [])
             .map((e) => e.toString())
             .toList(growable: false),
+        practicalImpact: impact,
         affectedParties: (row['who_it_affects'] as List<dynamic>? ?? const [])
             .map((e) => e.toString())
             .toList(growable: false),
-        actionRequired: row['action_required'] as String? ?? '',
+        actionRequired: actionRequired,
+        actionItems: actionItems.isNotEmpty
+            ? actionItems
+            : (actionRequired.isNotEmpty ? actionRequired.split('\n') : const []),
+        referencedCirculars:
+            (rich?['referenced_circulars'] as List<dynamic>? ?? const [])
+                .map((e) => e.toString())
+                .toList(growable: false),
         generatedAt: DateTime.tryParse(row['generated_at'] as String? ?? '') ??
             DateTime.now(),
         isLiveGenerated: true,
@@ -227,15 +259,33 @@ class CircularsRepository {
         ? DateTime.tryParse(row['deadline_date'] as String)
         : null;
 
+    final rawTitle = row['title'] as String? ?? '';
     final tags = (row['tags'] as List<dynamic>? ?? const [])
         .map((e) => e.toString())
         .toList(growable: false);
+    final combinedLower = '$rawTitle ${tags.join(' ')}'.toLowerCase();
+    final hasMasterSignal =
+        combinedLower.contains('master') ||
+        combinedLower.contains('gfet') ||
+        combinedLower.contains('single borrower') ||
+        combinedLower.contains('loan classification') ||
+        combinedLower.contains('risk management') ||
+        combinedLower.contains('bfiu');
+    final isMaster =
+        (row['is_master'] as bool? ?? false) ||
+        hasMasterSignal ||
+        (mockMatch?.isMaster ?? false);
+
+    final rawPdfUrl = (row['pdf_url'] as String?) ?? mockMatch?.pdfUrl;
+    final cleanPdfUrl = rawPdfUrl != null && rawPdfUrl.trim().isNotEmpty
+        ? OfflineCacheService.sanitizePdfUrl(rawPdfUrl)
+        : null;
 
     return CircularModel(
       id: row['id'] as String? ?? mockMatch?.id ?? circularNo,
       circularNumber: circularNo,
       department: dept,
-      title: row['title'] as String? ?? '',
+      title: rawTitle,
       summary: mockMatch?.summary ??
           'Official Bangladesh Bank directive issued by ${dept.fullName}. Open the PDF viewer to inspect full regulatory text.',
       keyHighlights: mockMatch?.keyHighlights ?? const [],
@@ -244,9 +294,14 @@ class CircularsRepository {
       complianceDeadline: deadlineDate,
       status: status,
       keywords: tags.isNotEmpty ? tags : (mockMatch?.keywords ?? const []),
-      pageCount: mockMatch?.pageCount ?? 6,
+      pageCount: (row['page_count'] is int && (row['page_count'] as int) > 0)
+          ? row['page_count'] as int
+          : null,
       amendments: nodes.isNotEmpty ? nodes : (mockMatch?.amendments ?? const []),
-      pdfUrl: row['pdf_url'] as String?,
+      pdfUrl: cleanPdfUrl,
+      isMaster: isMaster,
+      masterCategory:
+          (row['master_category'] as String?) ?? mockMatch?.masterCategory,
     );
   }
 

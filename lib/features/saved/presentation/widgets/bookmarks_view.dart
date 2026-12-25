@@ -26,8 +26,8 @@ enum _BookmarkFilter {
   final String label;
 }
 
-/// Bookmarks tab view with filter chips, offline download status, iOS
-/// swipe-to-remove, and Storage Used / Clear Offline Cache action sheet.
+/// Bookmarks tab view with filter chips, offline download status, and iOS
+/// swipe-to-remove.
 class BookmarksView extends ConsumerStatefulWidget {
   const BookmarksView({super.key});
 
@@ -38,56 +38,11 @@ class BookmarksView extends ConsumerStatefulWidget {
 class _BookmarksViewState extends ConsumerState<BookmarksView> {
   _BookmarkFilter _filter = _BookmarkFilter.all;
 
-  Future<void> _confirmClearCache(BuildContext context) async {
-    AppHaptics.light();
-    final cacheState = ref.read(offlineCacheProvider);
-    if (cacheState.items.isEmpty) {
-      showIosToast(
-        context,
-        message: 'Offline cache is already empty',
-        icon: CupertinoIcons.info_circle,
-      );
-      return;
-    }
-
-    await showCupertinoModalPopup<void>(
-      context: context,
-      builder: (sheetCtx) => CupertinoActionSheet(
-        title: const Text('Clear Offline Cache'),
-        message: Text(
-          'Remove ${cacheState.items.length} cached PDF${cacheState.items.length == 1 ? '' : 's'} (${cacheState.formattedTotalStorage}) from device storage? Your bookmarks will remain saved.',
-        ),
-        actions: [
-          CupertinoActionSheetAction(
-            isDestructiveAction: true,
-            onPressed: () async {
-              Navigator.of(sheetCtx).pop();
-              AppHaptics.medium();
-              await ref.read(offlineCacheProvider.notifier).clearAll();
-              if (!context.mounted) return;
-              showIosToast(
-                context,
-                message: 'Offline PDF cache cleared',
-                icon: CupertinoIcons.trash,
-              );
-            },
-            child: const Text('Clear Offline Cache'),
-          ),
-        ],
-        cancelButton: CupertinoActionSheetAction(
-          onPressed: () => Navigator.of(sheetCtx).pop(),
-          child: const Text('Cancel'),
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final brightness = Theme.of(context).brightness;
     final accent = AppColors.accent(brightness);
     final bookmarks = ref.watch(bookmarksProvider);
-    final cacheState = ref.watch(offlineCacheProvider);
 
     final savedCirculars = _filter == _BookmarkFilter.news
         ? const <CircularModel>[]
@@ -114,11 +69,9 @@ class _BookmarksViewState extends ConsumerState<BookmarksView> {
             final selected = _filter == f;
             return Padding(
               padding: const EdgeInsets.only(right: 8),
-              child: GestureDetector(
-                onTap: () {
-                  AppHaptics.light();
-                  setState(() => _filter = f);
-                },
+              child: BouncingTap(
+                onTap: () => setState(() => _filter = f),
+                borderRadius: BorderRadius.circular(999),
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 200),
                   padding: const EdgeInsets.symmetric(
@@ -236,77 +189,18 @@ class _BookmarksViewState extends ConsumerState<BookmarksView> {
                 },
                 child: NewsCard(
                   article: savedArticles[i],
-                  onTap: () => pushNewsReader(context, savedArticles[i]),
+                  heroTag: 'news_saved_${savedArticles[i].id}',
+                  onTap: () => pushNewsReader(
+                    context,
+                    savedArticles[i],
+                    heroTag: 'news_saved_${savedArticles[i].id}',
+                  ),
                 ),
               ),
               if (i < savedArticles.length - 1) const SizedBox(height: 12),
             ],
           ],
         ],
-
-        const SizedBox(height: 20),
-
-        // Storage Used footer card + Clear Offline Cache action sheet
-        Container(
-          padding: const EdgeInsets.all(15),
-          decoration: BoxDecoration(
-            color: AppColors.card(brightness),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: AppColors.border(brightness), width: 1),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: AppColors.neutralFill(brightness),
-                  borderRadius: BorderRadius.circular(11),
-                ),
-                child: Icon(
-                  CupertinoIcons.tray_full,
-                  size: 18,
-                  color: accent,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Storage Used',
-                      style: AppTextStyles.subheadline(brightness).copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textPrimary(brightness),
-                      ),
-                    ),
-                    Text(
-                      '${cacheState.formattedTotalStorage} · ${cacheState.items.length} offline PDF${cacheState.items.length == 1 ? '' : 's'}',
-                      style: AppTextStyles.caption(brightness),
-                    ),
-                  ],
-                ),
-              ),
-              CupertinoButton(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 6,
-                ),
-                minimumSize: Size.zero,
-                onPressed: () => _confirmClearCache(context),
-                child: Text(
-                  'Clear Cache',
-                  style: AppTextStyles.caption(brightness).copyWith(
-                    color: AppColors.negative(brightness),
-                    fontWeight: FontWeight.w700,
-                    fontSize: 12,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
       ],
     );
   }
@@ -329,7 +223,11 @@ class _BookmarkedCircularTile extends ConsumerWidget {
     final downloading = cacheState.isDownloading(circular.id);
 
     return BouncingTap(
-      onTap: () => pushCircularDetail(context, circular),
+      onTap: () => pushCircularDetail(
+        context,
+        circular,
+        heroTag: 'circ_saved_${circular.id}',
+      ),
       borderRadius: BorderRadius.circular(22),
       child: Container(
         padding: const EdgeInsets.all(15),

@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/providers/bookmarks_provider.dart';
-import '../../../core/services/pdf_launcher_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/utils/haptics.dart';
@@ -13,25 +12,39 @@ import '../../../core/widgets/ios_toast.dart';
 import '../../ai_summary/presentation/ai_summary_sheet.dart';
 import '../../pdf_viewer/presentation/pdf_viewer_screen.dart';
 import '../../saved/providers/offline_cache_provider.dart';
+import '../data/mock_circulars_data.dart';
 import '../models/circular_model.dart';
+import '../providers/circulars_provider.dart';
 import 'widgets/policy_timeline.dart';
 
 /// Opens a circular detail view using a native Cupertino page transition.
-Future<void> pushCircularDetail(BuildContext context, CircularModel circular) {
+Future<void> pushCircularDetail(
+  BuildContext context,
+  CircularModel circular, {
+  String? heroTag,
+}) {
   AppHaptics.light();
   return Navigator.of(context).push(
     CupertinoPageRoute<void>(
-      builder: (_) => CircularDetailScreen(circular: circular),
+      builder: (_) => CircularDetailScreen(
+        circular: circular,
+        heroTag: heroTag,
+      ),
     ),
   );
 }
 
-/// Full Circular Detail View with metadata, Phase 3 action placeholders,
+/// Full Circular Detail View with metadata, in-app PDF viewer & AI summary,
 /// active Bookmark/Share controls, and Policy History & Amendments timeline.
 class CircularDetailScreen extends ConsumerWidget {
-  const CircularDetailScreen({super.key, required this.circular});
+  const CircularDetailScreen({
+    super.key,
+    required this.circular,
+    this.heroTag,
+  });
 
   final CircularModel circular;
+  final String? heroTag;
 
   Future<void> _shareCircular(BuildContext context) async {
     AppHaptics.light();
@@ -57,6 +70,23 @@ class CircularDetailScreen extends ConsumerWidget {
     final isSaved = ref.watch(
       bookmarksProvider.select((s) => s.isCircularSaved(circular.id)),
     );
+    final verifiedPages = ref.watch(
+          offlineCacheProvider
+              .select((s) => s.verifiedPageCountFor(circular.id)),
+        ) ??
+        circular.pageCount;
+    final allCirculars = ref.watch(circularsDataProvider);
+    final replacingNode = circular.replacingCircular;
+    CircularModel? replacingTarget;
+    if (replacingNode != null) {
+      for (final c in allCirculars) {
+        if (c.id == replacingNode.circularId) {
+          replacingTarget = c;
+          break;
+        }
+      }
+      replacingTarget ??= MockCircularsData.findById(replacingNode.circularId);
+    }
     final bottomPadding = MediaQuery.paddingOf(context).bottom;
 
     return Scaffold(
@@ -172,25 +202,54 @@ class CircularDetailScreen extends ConsumerWidget {
                         vertical: 4,
                       ),
                       decoration: BoxDecoration(
-                        color: AppColors.neutralFill(brightness),
+                        color: circular.status == CircularStatus.superseded
+                            ? AppColors.negativeFill(brightness)
+                            : (circular.status == CircularStatus.amended
+                                ? (isDark
+                                        ? AppColors.systemOrangeDark
+                                        : AppColors.systemOrangeLight)
+                                    .withValues(alpha: isDark ? 0.22 : 0.14)
+                                : AppColors.neutralFill(brightness)),
                         borderRadius: BorderRadius.circular(7),
                       ),
                       child: Text(
-                        circular.status.label.toUpperCase(),
+                        circular.status == CircularStatus.superseded
+                            ? 'SUPERSEDED · OBSOLETE'
+                            : circular.status.label.toUpperCase(),
                         style: AppTextStyles.categoryTag(brightness).copyWith(
-                          color: AppColors.textSecondary(brightness),
+                          color: circular.status == CircularStatus.superseded
+                              ? AppColors.negative(brightness)
+                              : (circular.status == CircularStatus.amended
+                                  ? (isDark
+                                      ? AppColors.systemOrangeDark
+                                      : const Color(0xFFB45309))
+                                  : AppColors.textSecondary(brightness)),
                         ),
                       ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 12),
-                Text(
-                  circular.title,
-                  style: AppTextStyles.title2(brightness).copyWith(
-                    height: 1.25,
+                if (heroTag != null)
+                  Hero(
+                    tag: heroTag!,
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: Text(
+                        circular.title,
+                        style: AppTextStyles.title2(brightness).copyWith(
+                          height: 1.25,
+                        ),
+                      ),
+                    ),
+                  )
+                else
+                  Text(
+                    circular.title,
+                    style: AppTextStyles.title2(brightness).copyWith(
+                      height: 1.25,
+                    ),
                   ),
-                ),
                 const SizedBox(height: 8),
                 Text(
                   circular.department.fullName,
@@ -204,14 +263,22 @@ class CircularDetailScreen extends ConsumerWidget {
 
           const SizedBox(height: 14),
 
-          // Primary Action Bar (Google Drive PDF Viewer + AI Summary + Built-in Annotate)
+          if (replacingNode != null && replacingTarget != null) ...[
+            _ReplacingCircularBanner(
+              isSuperseded: circular.status == CircularStatus.superseded,
+              replacingNode: replacingNode,
+              onTap: () => pushCircularDetail(context, replacingTarget!),
+            ),
+            const SizedBox(height: 14),
+          ],
+
+          // Primary Action Bar (Built-in PDF Viewer + AI Summary + Annotate)
           Row(
             children: [
               Expanded(
                 flex: 3,
                 child: BouncingTap(
-                  onTap: () =>
-                      PdfLauncherService.openCircularPdf(context, ref, circular),
+                  onTap: () => pushPdfViewer(context, circular),
                   child: Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 14,
@@ -368,11 +435,14 @@ class CircularDetailScreen extends ConsumerWidget {
                       ? AppColors.negative(brightness)
                       : AppColors.textSecondary(brightness),
                 ),
-                _metaDivider(brightness),
-                _MetadataRow(
-                  label: 'Document Length',
-                  value: '${circular.pageCount} pages (PDF)',
-                ),
+                if (verifiedPages != null && verifiedPages > 0) ...[
+                  _metaDivider(brightness),
+                  _MetadataRow(
+                    label: 'Document Length',
+                    value:
+                        '$verifiedPages ${verifiedPages == 1 ? 'page' : 'pages'} (PDF)',
+                  ),
+                ],
               ],
             ),
           ),
@@ -607,6 +677,95 @@ class _MetadataRow extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _ReplacingCircularBanner extends StatelessWidget {
+  const _ReplacingCircularBanner({
+    required this.isSuperseded,
+    required this.replacingNode,
+    required this.onTap,
+  });
+
+  final bool isSuperseded;
+  final AmendmentNode replacingNode;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final brightness = Theme.of(context).brightness;
+    final isDark = brightness == Brightness.dark;
+    final bannerColor = isSuperseded
+        ? AppColors.negative(brightness)
+        : (isDark ? AppColors.systemOrangeDark : const Color(0xFFB45309));
+    final bgColor = isSuperseded
+        ? AppColors.negativeFill(brightness)
+        : (isDark ? AppColors.systemOrangeDark : AppColors.systemOrangeLight)
+            .withValues(alpha: isDark ? 0.18 : 0.12);
+
+    return BouncingTap(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(18),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: bgColor,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: bannerColor.withValues(alpha: isDark ? 0.45 : 0.3),
+            width: 1,
+          ),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              isSuperseded
+                  ? CupertinoIcons.exclamationmark_triangle_fill
+                  : CupertinoIcons.arrow_branch,
+              size: 20,
+              color: bannerColor,
+            ),
+            const SizedBox(width: 11),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    isSuperseded
+                        ? 'OBSOLETE / SUPERSEDED CIRCULAR'
+                        : 'UPDATED / AMENDED BY NEWER CIRCULAR',
+                    style: AppTextStyles.categoryTag(brightness).copyWith(
+                      color: bannerColor,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    'Replaced by ${replacingNode.circularNumber}',
+                    style: AppTextStyles.subheadline(brightness).copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary(brightness),
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Tap to open the current active circular',
+                    style: AppTextStyles.caption(brightness).copyWith(
+                      color: bannerColor,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(
+              CupertinoIcons.chevron_right,
+              size: 16,
+              color: bannerColor,
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

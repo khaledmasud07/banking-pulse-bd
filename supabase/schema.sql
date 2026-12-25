@@ -17,6 +17,7 @@ CREATE TABLE public.circulars (
   effective_date DATE,
   deadline_date DATE,                        -- Powers the automatic Deadline Calendar
   status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'amended', 'superseded')),
+  is_master BOOLEAN NOT NULL DEFAULT false,
   pdf_url TEXT NOT NULL,                     -- Supabase Storage URL or BB official URL
   pdf_size_kb INTEGER,                       -- Shown in Offline Mode
   tags TEXT[] DEFAULT '{}',                  -- e.g., {'NPL', 'Loan Classification', 'LC'}
@@ -45,6 +46,7 @@ CREATE TABLE public.circular_ai_summaries (
   key_takeaways JSONB NOT NULL,              -- Array of 3-4 bullet strings
   who_it_affects TEXT[] DEFAULT '{}',        -- e.g., {'Scheduled Banks', 'AD Branches'}
   action_required TEXT,                      -- Highlighted compliance callout
+  rich_summary JSONB,                        -- Executive summary, practical impact & referenced circulars
   generated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (circular_id, language)
 );
@@ -86,6 +88,11 @@ CREATE TABLE public.news_articles (
   source_name TEXT NOT NULL,                 -- e.g., 'The Business Standard', 'Financial Express'
   published_at TIMESTAMPTZ NOT NULL,
   read_time_minutes INTEGER DEFAULT 3,
+  language TEXT NOT NULL DEFAULT 'en' CHECK (language IN ('en', 'bn')),
+  source_url TEXT,                           -- Resolved original publisher URL (for backup in-app WebView)
+  image_url TEXT,                            -- Lead og:image cover thumbnail URL
+  is_featured BOOLEAN NOT NULL DEFAULT false,
+  key_takeaways JSONB NOT NULL DEFAULT '[]'::jsonb, -- Optional 2-bullet Banker's Takeaway
   content_markdown TEXT NOT NULL,            -- Clean native reader content (No external browser)
   related_circular_id UUID REFERENCES public.circulars(id) ON DELETE SET NULL,
   search_vector TSVECTOR GENERATED ALWAYS AS (

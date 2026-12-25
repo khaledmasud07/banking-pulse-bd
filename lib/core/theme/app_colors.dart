@@ -102,6 +102,9 @@ abstract final class AppColors {
   static Color neutralFill(Brightness b) =>
       b == Brightness.dark ? systemGrayFillDark : systemGrayFillLight;
 
+  static Color warning(Brightness b) =>
+      b == Brightness.dark ? systemOrangeDark : systemOrangeLight;
+
   static Color brandEmerald(Brightness b) =>
       b == Brightness.dark ? bbEmeraldDark : bbEmerald;
 }

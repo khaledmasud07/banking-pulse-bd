@@ -401,7 +401,31 @@ class _SummaryContent extends StatelessWidget {
         ),
         const SizedBox(height: 14),
 
-        // Key Takeaways
+        if (summary.executiveSummary.isNotEmpty) ...[
+          Text(
+            isBn ? 'সারসংক্ষেপ' : 'EXECUTIVE SUMMARY',
+            style: AppTextStyles.categoryTag(brightness).copyWith(color: emerald),
+          ),
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.all(15),
+            decoration: BoxDecoration(
+              color: emerald.withValues(alpha: isDark ? 0.14 : 0.07),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: emerald.withValues(alpha: isDark ? 0.34 : 0.22),
+                width: 1,
+              ),
+            ),
+            child: Text(
+              summary.executiveSummary,
+              style: AppTextStyles.body(brightness).copyWith(height: 1.5),
+            ),
+          ),
+          const SizedBox(height: 18),
+        ],
+
+        // What Changed / Key Takeaways
         Text(
           isBn ? 'মূল বিষয়সমূহ' : 'KEY TAKEAWAYS',
           style: AppTextStyles.categoryTag(brightness).copyWith(color: accent),
@@ -449,6 +473,71 @@ class _SummaryContent extends StatelessWidget {
           ),
         ),
 
+        if (summary.practicalImpact.isNotEmpty) ...[
+          const SizedBox(height: 18),
+          Text(
+            isBn
+                ? 'ব্যাংক ও শাখায় বাস্তব প্রভাব'
+                : 'PRACTICAL IMPACT ON BANKS & BRANCHES',
+            style: AppTextStyles.categoryTag(brightness),
+          ),
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: AppColors.secondaryCard(brightness),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: AppColors.border(brightness), width: 1),
+            ),
+            child: Column(
+              children: [
+                for (final entry in summary.practicalImpact.entries) ...[
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 5),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          width: 78,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: accent.withValues(
+                              alpha: isDark ? 0.22 : 0.12,
+                            ),
+                            borderRadius: BorderRadius.circular(7),
+                          ),
+                          child: Text(
+                            _impactLabel(entry.key, isBn),
+                            textAlign: TextAlign.center,
+                            style: AppTextStyles.caption(brightness).copyWith(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              color: accent,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            entry.value,
+                            style: AppTextStyles.callout(brightness).copyWith(
+                              color: AppColors.textPrimary(brightness),
+                              height: 1.4,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+
         const SizedBox(height: 18),
 
         // Who It Affects
@@ -484,7 +573,7 @@ class _SummaryContent extends StatelessWidget {
 
         const SizedBox(height: 18),
 
-        // Action Required / Deadline callout box
+        // Mandatory Action Items & Deadlines
         Container(
           padding: const EdgeInsets.all(15),
           decoration: BoxDecoration(
@@ -519,8 +608,8 @@ class _SummaryContent extends StatelessWidget {
                   Expanded(
                     child: Text(
                       isBn
-                          ? 'করণীয় ও সময়সীমা'
-                          : 'ACTION REQUIRED / DEADLINE',
+                          ? 'বাধ্যতামূলক করণীয় ও সময়সীমা'
+                          : 'MANDATORY ACTION ITEMS & DEADLINES',
                       style: AppTextStyles.categoryTag(brightness).copyWith(
                         color: summary.deadlineText != null
                             ? AppColors.negative(brightness)
@@ -531,15 +620,35 @@ class _SummaryContent extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 8),
-              Text(
-                summary.actionRequired,
-                style: AppTextStyles.callout(brightness).copyWith(
-                  color: AppColors.textPrimary(brightness),
-                  height: 1.45,
+              for (final action in summary.effectiveActionItems)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '• ',
+                        style: AppTextStyles.callout(brightness).copyWith(
+                          color: summary.deadlineText != null
+                              ? AppColors.negative(brightness)
+                              : emerald,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Expanded(
+                        child: Text(
+                          action,
+                          style: AppTextStyles.callout(brightness).copyWith(
+                            color: AppColors.textPrimary(brightness),
+                            height: 1.45,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
               if (summary.deadlineText != null) ...[
-                const SizedBox(height: 8),
+                const SizedBox(height: 6),
                 Text(
                   isBn
                       ? 'শেষ সময়: ${summary.deadlineText}'
@@ -553,8 +662,50 @@ class _SummaryContent extends StatelessWidget {
             ],
           ),
         ),
+
+        if (summary.referencedCirculars.isNotEmpty) ...[
+          const SizedBox(height: 18),
+          Text(
+            isBn
+                ? 'সংশ্লিষ্ট / পূর্ববর্তী সার্কুলার'
+                : 'REFERENCED / SUPERSEDED CIRCULARS',
+            style: AppTextStyles.categoryTag(brightness),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: summary.referencedCirculars.map((refNo) {
+              return Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 11, vertical: 6.5),
+                decoration: BoxDecoration(
+                  color: AppColors.neutralFill(brightness),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  refNo,
+                  style: AppTextStyles.caption(brightness).copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary(brightness),
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        ],
       ],
     );
+  }
+
+  String _impactLabel(String key, bool isBn) {
+    return switch (key) {
+      'credit' => isBn ? 'ক্রেডিট' : 'Credit',
+      'treasury' => isBn ? 'ট্রেজারি' : 'Treasury',
+      'forex_ad' => isBn ? 'ফরেক্স / এডি' : 'Forex / AD',
+      'compliance' => isBn ? 'কমপ্লায়েন্স' : 'Compliance',
+      _ => key.toUpperCase(),
+    };
   }
 }
 
@@ -616,6 +767,7 @@ class _ShimmerSkeletonState extends State<_ShimmerSkeleton>
 
         return ListView(
           controller: widget.controller,
+          physics: const BouncingScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
           children: [
             bar(width: 110, height: 12),

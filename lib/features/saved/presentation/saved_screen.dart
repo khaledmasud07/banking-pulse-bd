@@ -99,6 +99,16 @@ class _SavedScreenState extends State<SavedScreen> {
                 duration: const Duration(milliseconds: 240),
                 switchInCurve: Curves.easeOutCubic,
                 switchOutCurve: Curves.easeInCubic,
+                transitionBuilder: (child, animation) => FadeTransition(
+                  opacity: animation,
+                  child: SlideTransition(
+                    position: Tween<Offset>(
+                      begin: const Offset(0, 0.025),
+                      end: Offset.zero,
+                    ).animate(animation),
+                    child: child,
+                  ),
+                ),
                 child: _segment == _SavedSegment.bookmarks
                     ? const BookmarksView(key: ValueKey('bookmarks'))
                     : const DeadlinesCalendarView(key: ValueKey('deadlines')),

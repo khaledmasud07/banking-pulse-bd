@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/utils/haptics.dart';
+import '../../../core/widgets/bouncing_tap.dart';
 import '../../../core/widgets/glass_container.dart';
 import '../../../core/widgets/ios_modal_sheet.dart';
 import '../../../core/widgets/ios_screen_header.dart';
@@ -235,8 +236,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                     ),
                   ),
                   const SizedBox(width: 10),
-                  GestureDetector(
+                  BouncingTap(
                     onTap: _openFilterSheet,
+                    borderRadius: BorderRadius.circular(14),
                     child: Container(
                       width: 44,
                       height: 44,
@@ -307,19 +309,20 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                       height: 34,
                       child: ListView.separated(
                         scrollDirection: Axis.horizontal,
+                        physics: const BouncingScrollPhysics(),
                         itemCount: deptChoices.length,
                         separatorBuilder: (_, _) => const SizedBox(width: 6),
                         itemBuilder: (context, i) {
                           final dept = deptChoices[i];
                           final selected = searchState.selectedDepartment == dept;
                           final chipColor = dept?.colorFor(brightness) ?? accent;
-                          return GestureDetector(
+                          return BouncingTap(
                             onTap: () {
-                              AppHaptics.light();
                               ref
                                   .read(searchProvider.notifier)
                                   .setDepartment(dept);
                             },
+                            borderRadius: BorderRadius.circular(999),
                             child: AnimatedContainer(
                               duration: const Duration(milliseconds: 180),
                               padding: const EdgeInsets.symmetric(
@@ -497,8 +500,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   spacing: 7,
                   runSpacing: 7,
                   children: searchState.recentSearches.map((term) {
-                    return GestureDetector(
+                    return BouncingTap(
                       onTap: () => _applyChip(term),
+                      borderRadius: BorderRadius.circular(999),
                       child: Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 11,
@@ -554,87 +558,111 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             SliverPadding(
               padding: EdgeInsets.fromLTRB(16, 8, 16, bottomSpace),
               sliver: SliverToBoxAdapter(
-                child: Container(
-                  padding: const EdgeInsets.all(24),
-                  decoration: BoxDecoration(
-                    color: AppColors.card(brightness),
-                    borderRadius: BorderRadius.circular(22),
-                    border: Border.all(color: AppColors.border(brightness)),
-                  ),
-                  child: Column(
-                    children: [
-                      Icon(
-                        CupertinoIcons.search,
-                        size: 28,
-                        color: AppColors.textTertiary(brightness),
-                      ),
-                      const SizedBox(height: 10),
-                      Text(
-                        'No matching circulars or news',
-                        style: AppTextStyles.headline(brightness),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Try adjusting the department, circular number, or date range.',
-                        textAlign: TextAlign.center,
-                        style: AppTextStyles.callout(brightness),
-                      ),
-                    ],
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 240),
+                  switchInCurve: Curves.easeOutCubic,
+                  child: Container(
+                    key: const ValueKey('search_empty'),
+                    padding: const EdgeInsets.all(24),
+                    decoration: BoxDecoration(
+                      color: AppColors.card(brightness),
+                      borderRadius: BorderRadius.circular(22),
+                      border: Border.all(color: AppColors.border(brightness)),
+                    ),
+                    child: Column(
+                      children: [
+                        Icon(
+                          CupertinoIcons.search,
+                          size: 28,
+                          color: AppColors.textTertiary(brightness),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          'No matching circulars or news',
+                          style: AppTextStyles.headline(brightness),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Try adjusting the department, circular number, or date range.',
+                          textAlign: TextAlign.center,
+                          style: AppTextStyles.callout(brightness),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
             )
-          else ...[
-            if (results.circulars.isNotEmpty)
-              SliverPadding(
-                padding: EdgeInsets.fromLTRB(
-                  16,
-                  0,
-                  16,
-                  results.articles.isEmpty ? bottomSpace : 16,
-                ),
-                sliver: SliverList.separated(
-                  itemCount: results.circulars.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 12),
-                  itemBuilder: (context, index) {
-                    final item = results.circulars[index];
-                    return CircularCard(
-                      circular: item,
-                      onTap: () => pushCircularDetail(context, item),
-                    );
-                  },
-                ),
-              ),
-            if (results.articles.isNotEmpty) ...[
-              if (searchState.scope == SearchScope.all)
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
-                  sliver: SliverToBoxAdapter(
-                    child: Text(
-                      'News (${results.articles.length})',
-                      style: AppTextStyles.subheadline(brightness).copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textPrimary(brightness),
-                      ),
+          else
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(16, 0, 16, bottomSpace),
+              sliver: SliverToBoxAdapter(
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 240),
+                  switchInCurve: Curves.easeOutCubic,
+                  switchOutCurve: Curves.easeInCubic,
+                  transitionBuilder: (child, anim) => FadeTransition(
+                    opacity: anim,
+                    child: SlideTransition(
+                      position: Tween<Offset>(
+                        begin: const Offset(0, 0.025),
+                        end: Offset.zero,
+                      ).animate(anim),
+                      child: child,
                     ),
                   ),
-                ),
-              SliverPadding(
-                padding: EdgeInsets.fromLTRB(16, 0, 16, bottomSpace),
-                sliver: SliverList.separated(
-                  itemCount: results.articles.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 12),
-                  itemBuilder: (context, index) {
-                    final article = results.articles[index];
-                    return NewsCard(
-                      article: article,
-                      onTap: () => pushNewsReader(context, article),
-                    );
-                  },
+                  child: Column(
+                    key: ValueKey(
+                      '${searchState.selectedDepartment?.code ?? 'ALL'}_${searchState.scope.name}_${results.totalCount}',
+                    ),
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (int i = 0; i < results.circulars.length; i++) ...[
+                        CircularCard(
+                          circular: results.circulars[i],
+                          heroTag: 'circ_search_${results.circulars[i].id}',
+                          onTap: () => pushCircularDetail(
+                            context,
+                            results.circulars[i],
+                            heroTag: 'circ_search_${results.circulars[i].id}',
+                          ),
+                        ),
+                        if (i < results.circulars.length - 1 ||
+                            results.articles.isNotEmpty)
+                          const SizedBox(height: 12),
+                      ],
+                      if (results.articles.isNotEmpty) ...[
+                        if (searchState.scope == SearchScope.all)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4, bottom: 8),
+                            child: Text(
+                              'News (${results.articles.length})',
+                              style:
+                                  AppTextStyles.subheadline(brightness).copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.textPrimary(brightness),
+                              ),
+                            ),
+                          ),
+                        for (int i = 0; i < results.articles.length; i++) ...[
+                          NewsCard(
+                            article: results.articles[i],
+                            heroTag: 'news_search_${results.articles[i].id}',
+                            onTap: () => pushNewsReader(
+                              context,
+                              results.articles[i],
+                              heroTag: 'news_search_${results.articles[i].id}',
+                            ),
+                          ),
+                          if (i < results.articles.length - 1)
+                            const SizedBox(height: 12),
+                        ],
+                      ],
+                    ],
+                  ),
                 ),
               ),
-            ],
-          ],
+            ),
         ],
       ),
     );
@@ -657,8 +685,9 @@ class _DateFieldButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final brightness = Theme.of(context).brightness;
-    return GestureDetector(
+    return BouncingTap(
       onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
         decoration: BoxDecoration(

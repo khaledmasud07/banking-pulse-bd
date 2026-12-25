@@ -1,5 +1,7 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/providers/bookmarks_provider.dart';
@@ -10,24 +12,54 @@ import '../../../../core/widgets/bouncing_tap.dart';
 import '../../../../core/widgets/ios_toast.dart';
 import '../../models/news_article_model.dart';
 
-/// Editorial Apple News-style card supporting featured and standard layouts.
+/// Editorial Apple News-style card with optional rounded thumbnail,
+/// `High Impact` badge on featured stories, and Bangla/English typography.
 class NewsCard extends ConsumerWidget {
   const NewsCard({
     super.key,
     required this.article,
     required this.onTap,
     this.featured = false,
+    this.heroTag,
   });
 
   final NewsArticleModel article;
   final VoidCallback onTap;
   final bool featured;
+  final String? heroTag;
+
+  TextStyle _adaptiveTitleStyle(
+    BuildContext context, {
+    required double fontSize,
+    required Color color,
+    double height = 1.28,
+  }) {
+    final brightness = Theme.of(context).brightness;
+    if (AppTextStyles.containsBangla(article.headline)) {
+      return GoogleFonts.notoSansBengali(
+        fontSize: fontSize,
+        fontWeight: FontWeight.w700,
+        height: height + 0.06,
+        color: color,
+      );
+    }
+    return (featured
+            ? AppTextStyles.title2(brightness)
+            : AppTextStyles.headline(brightness))
+        .copyWith(
+      fontSize: fontSize,
+      color: color,
+      height: height,
+    );
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final brightness = Theme.of(context).brightness;
     final isDark = brightness == Brightness.dark;
     final catColor = article.category.colorFor(brightness);
+    final hasImage =
+        article.imageUrl != null && article.imageUrl!.startsWith('http');
     final isSaved = ref.watch(
       bookmarksProvider.select((s) => s.isArticleSaved(article.id)),
     );
@@ -79,6 +111,10 @@ class NewsCard extends ConsumerWidget {
                       ),
                     ),
                   ),
+                  if (article.isFeatured) ...[
+                    const SizedBox(width: 7),
+                    const _HighImpactBadge(onDarkBanner: true),
+                  ],
                   const Spacer(),
                   _BookmarkButton(
                     isSaved: isSaved,
@@ -101,14 +137,42 @@ class NewsCard extends ConsumerWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 16),
-              Text(
-                article.headline,
-                style: AppTextStyles.title2(brightness).copyWith(
-                  color: Colors.white,
-                  height: 1.24,
+              if (hasImage) ...[
+                const SizedBox(height: 14),
+                _ArticleThumbnail(
+                  imageUrl: article.imageUrl!,
+                  height: 144,
+                  width: double.infinity,
+                  borderRadius: 16,
                 ),
-              ),
+              ],
+              const SizedBox(height: 14),
+              if (heroTag != null)
+                Hero(
+                  tag: heroTag!,
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: Text(
+                      article.headline,
+                      style: _adaptiveTitleStyle(
+                        context,
+                        fontSize: 19,
+                        color: Colors.white,
+                        height: 1.24,
+                      ),
+                    ),
+                  ),
+                )
+              else
+                Text(
+                  article.headline,
+                  style: _adaptiveTitleStyle(
+                    context,
+                    fontSize: 19,
+                    color: Colors.white,
+                    height: 1.24,
+                  ),
+                ),
               const SizedBox(height: 8),
               Text(
                 article.excerpt,
@@ -121,14 +185,18 @@ class NewsCard extends ConsumerWidget {
               const SizedBox(height: 14),
               Row(
                 children: [
-                  Text(
-                    '${article.source} · ${article.publishTimeLabel} · ${article.readTimeLabel}',
-                    style: AppTextStyles.caption(brightness).copyWith(
-                      color: Colors.white.withValues(alpha: 0.82),
-                      fontWeight: FontWeight.w600,
+                  Expanded(
+                    child: Text(
+                      '${article.source} · ${article.publishTimeLabel} · ${article.readTimeLabel}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.caption(brightness).copyWith(
+                        color: Colors.white.withValues(alpha: 0.82),
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
-                  const Spacer(),
+                  const SizedBox(width: 8),
                   Icon(
                     CupertinoIcons.arrow_right_circle_fill,
                     size: 18,
@@ -186,6 +254,10 @@ class NewsCard extends ConsumerWidget {
                     ),
                   ),
                 ),
+                if (article.isFeatured) ...[
+                  const SizedBox(width: 6),
+                  const _HighImpactBadge(onDarkBanner: false),
+                ],
                 const Spacer(),
                 _BookmarkButton(
                   isSaved: isSaved,
@@ -210,23 +282,65 @@ class NewsCard extends ConsumerWidget {
               ],
             ),
             const SizedBox(height: 10),
-            Text(
-              article.headline,
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              style: AppTextStyles.headline(brightness).copyWith(
-                fontSize: 15.5,
-                height: 1.3,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              article.excerpt,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: AppTextStyles.callout(brightness).copyWith(
-                fontSize: 13.5,
-              ),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (heroTag != null)
+                        Hero(
+                          tag: heroTag!,
+                          child: Material(
+                            type: MaterialType.transparency,
+                            child: Text(
+                              article.headline,
+                              maxLines: 3,
+                              overflow: TextOverflow.ellipsis,
+                              style: _adaptiveTitleStyle(
+                                context,
+                                fontSize: 15.5,
+                                color: AppColors.textPrimary(brightness),
+                                height: 1.3,
+                              ),
+                            ),
+                          ),
+                        )
+                      else
+                        Text(
+                          article.headline,
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                          style: _adaptiveTitleStyle(
+                            context,
+                            fontSize: 15.5,
+                            color: AppColors.textPrimary(brightness),
+                            height: 1.3,
+                          ),
+                        ),
+                      const SizedBox(height: 6),
+                      Text(
+                        article.excerpt,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.callout(brightness).copyWith(
+                          fontSize: 13.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (hasImage) ...[
+                  const SizedBox(width: 12),
+                  _ArticleThumbnail(
+                    imageUrl: article.imageUrl!,
+                    width: 78,
+                    height: 78,
+                    borderRadius: 14,
+                  ),
+                ],
+              ],
             ),
             const SizedBox(height: 11),
             Row(
@@ -257,6 +371,83 @@ class NewsCard extends ConsumerWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _HighImpactBadge extends StatelessWidget {
+  const _HighImpactBadge({required this.onDarkBanner});
+
+  final bool onDarkBanner;
+
+  @override
+  Widget build(BuildContext context) {
+    final brightness = Theme.of(context).brightness;
+    final amber = AppColors.warning(brightness);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+      decoration: BoxDecoration(
+        color: onDarkBanner
+            ? const Color(0x33FF9F0A)
+            : amber.withValues(alpha: brightness == Brightness.dark ? 0.22 : 0.12),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(
+          color: amber.withValues(alpha: onDarkBanner ? 0.55 : 0.30),
+          width: 0.8,
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            CupertinoIcons.flame_fill,
+            size: 10,
+            color: onDarkBanner ? const Color(0xFFFFD60A) : amber,
+          ),
+          const SizedBox(width: 3),
+          Text(
+            'High Impact',
+            style: AppTextStyles.categoryTag(brightness).copyWith(
+              fontSize: 9.5,
+              color: onDarkBanner ? const Color(0xFFFFD60A) : amber,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ArticleThumbnail extends StatelessWidget {
+  const _ArticleThumbnail({
+    required this.imageUrl,
+    required this.width,
+    required this.height,
+    required this.borderRadius,
+  });
+
+  final String imageUrl;
+  final double width;
+  final double height;
+  final double borderRadius;
+
+  @override
+  Widget build(BuildContext context) {
+    final brightness = Theme.of(context).brightness;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(borderRadius),
+      child: CachedNetworkImage(
+        imageUrl: imageUrl,
+        width: width,
+        height: height,
+        fit: BoxFit.cover,
+        placeholder: (context, _) => Container(
+          width: width,
+          height: height,
+          color: AppColors.neutralFill(brightness),
+        ),
+        errorWidget: (context, _, _) => const SizedBox.shrink(),
       ),
     );
   }

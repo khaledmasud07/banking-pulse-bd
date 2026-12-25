@@ -1,8 +1,5 @@
-"""Generate cached English & Bangla Gemini AI summaries for new circulars.
-
-Finds rows in `public.circulars` that are missing `'en'` or `'bn'` entries in
-`public.circular_ai_summaries`, calls Gemini via the `google-genai` SDK using
-structured JSON output, and upserts the results.
+"""Generate rich, banker-grade English & Bangla Gemini AI summaries and
+cross-circular reference links for Bangladesh Bank circulars.
 
 Usage:
     python generate_summaries.py
@@ -31,6 +28,11 @@ from config import (
     get_http_client,
     get_supabase_client,
 )
+from scrape_circulars import (
+    apply_detected_references,
+    detect_circular_references,
+    fetch_existing_circular_map,
+)
 
 logger = logging.getLogger("generate_summaries")
 
@@ -40,19 +42,36 @@ except ImportError:  # pragma: no cover - optional dependency
     PdfReader = None  # type: ignore[assignment]
 
 
+class PracticalImpactPayload(BaseModel):
+    credit: str = Field(description="Impact on Credit / Loan Administration.")
+    treasury: str = Field(description="Impact on Treasury / ALM / Liquidity.")
+    forex_ad: str = Field(description="Impact on Forex / Authorized Dealer desks.")
+    compliance: str = Field(description="Impact on Compliance / Reporting / Board.")
+
+
 class SummaryPayload(BaseModel):
-    key_takeaways: list[str] = Field(
-        description="3 to 4 crisp bullet points explaining policy impact."
+    executive_summary: str = Field(
+        description="2 to 3 crisp sentences explaining the core directive."
     )
+    what_changed: list[str] = Field(
+        description="3 to 4 detailed bullet points comparing old vs. new rules where applicable."
+    )
+    practical_impact: PracticalImpactPayload
     who_it_affects: list[str] = Field(
-        description="3 to 4 short tags like 'Scheduled Banks', 'AD Branches'."
+        description="3 to 5 short tags like 'Scheduled Banks', 'AD Branches'."
     )
-    action_required: str = Field(
-        description="1-2 sentence concrete compliance action and deadline if any."
+    action_items: list[str] = Field(
+        description="2 to 3 mandatory compliance action items & deadlines."
+    )
+    referenced_circulars: list[str] = Field(
+        default_factory=list,
+        description="List of referenced or superseded circular numbers if mentioned.",
     )
 
 
-def extract_pdf_excerpt(http_client: httpx.Client, pdf_url: str, max_chars: int = 8000) -> str:
+def extract_pdf_excerpt(
+    http_client: httpx.Client, pdf_url: str, max_chars: int = 10000
+) -> str:
     """Download PDF and extract leading text excerpt when pypdf is available."""
     if PdfReader is None or not pdf_url.startswith("http"):
         return ""
@@ -80,10 +99,10 @@ def generate_one_summary(
     lang_directive = (
         "Respond strictly in professional Bangladeshi banking Bangla (বাংলা)."
         if language == "bn"
-        else "Respond strictly in concise executive banking English."
+        else "Respond strictly in concise, banker-grade executive English."
     )
     prompt = f"""
-You are a senior banking compliance analyst summarizing a Bangladesh Bank circular for bank executives.
+You are a senior Bangladesh Bank regulatory & compliance analyst briefing bank CXOs, Treasury heads, and Credit committees.
 {lang_directive}
 
 Circular Number: {circular.get("circular_no")}
@@ -94,7 +113,15 @@ Deadline Date: {circular.get("deadline_date") or "None specified"}
 Tags: {", ".join(circular.get("tags") or [])}
 
 Extracted PDF Text (may be empty):
-{pdf_excerpt or "(No PDF text extracted; summarize accurately from the circular metadata above.)"}
+{pdf_excerpt or "(No PDF text extracted; produce a concrete analysis from the circular metadata above.)"}
+
+Produce:
+1. executive_summary: 2-3 crisp sentences.
+2. what_changed: 3-4 bullets comparing old vs. new rules where applicable.
+3. practical_impact: concrete impact notes for credit, treasury, forex_ad, and compliance.
+4. who_it_affects: 3-5 short audience tags.
+5. action_items: 2-3 mandatory compliance actions and deadlines.
+6. referenced_circulars: any older circular numbers amended, superseded, or cited.
 """.strip()
 
     response = ai_client.models.generate_content(
@@ -130,6 +157,7 @@ def sync_summaries(*, limit: int = MAX_SUMMARIES_PER_RUN, dry_run: bool = False)
         .data
         or []
     )
+    existing_by_no = fetch_existing_circular_map(supabase)
     existing_rows = (
         supabase.table("circular_ai_summaries")
         .select("circular_id, language")
@@ -169,7 +197,7 @@ def sync_summaries(*, limit: int = MAX_SUMMARIES_PER_RUN, dry_run: bool = False)
         for circ, lang in missing:
             if dry_run:
                 logger.info(
-                    "[DRY-RUN] Would generate '%s' summary for %s",
+                    "[DRY-RUN] Would generate '%s' rich summary for %s",
                     lang,
                     circ["circular_no"],
                 )
@@ -182,6 +210,17 @@ def sync_summaries(*, limit: int = MAX_SUMMARIES_PER_RUN, dry_run: bool = False)
                     excerpt_cache[circ["id"]] = extract_pdf_excerpt(
                         http_client, circ.get("pdf_url", "")
                     )
+                    # Also detect & persist cross-circular references from extracted PDF text
+                    refs = detect_circular_references(
+                        circ.get("title", ""),
+                        excerpt_cache[circ["id"]],
+                        circ.get("circular_no", ""),
+                    )
+                    if refs:
+                        apply_detected_references(
+                            supabase, circ, refs, existing_by_no
+                        )
+
                 payload = None
                 for attempt in range(2):
                     try:
@@ -200,18 +239,35 @@ def sync_summaries(*, limit: int = MAX_SUMMARIES_PER_RUN, dry_run: bool = False)
                             time.sleep(3)
                             continue
                         raise
+
                 assert payload is not None
-                supabase.table("circular_ai_summaries").upsert(
-                    {
-                        "circular_id": circ["id"],
-                        "language": lang,
-                        "key_takeaways": payload.key_takeaways[:4],
-                        "who_it_affects": payload.who_it_affects[:5],
-                        "action_required": payload.action_required,
-                        "generated_at": datetime.now(timezone.utc).isoformat(),
-                    },
-                    on_conflict="circular_id,language",
-                ).execute()
+                rich_bundle = {
+                    "executive_summary": payload.executive_summary,
+                    "what_changed": payload.what_changed[:4],
+                    "practical_impact": payload.practical_impact.model_dump(),
+                    "action_items": payload.action_items[:3],
+                    "referenced_circulars": payload.referenced_circulars[:5],
+                }
+                row_payload = {
+                    "circular_id": circ["id"],
+                    "language": lang,
+                    "key_takeaways": payload.what_changed[:4],
+                    "who_it_affects": payload.who_it_affects[:5],
+                    "action_required": "\n".join(payload.action_items[:3]),
+                    "rich_summary": rich_bundle,
+                    "generated_at": datetime.now(timezone.utc).isoformat(),
+                }
+                try:
+                    supabase.table("circular_ai_summaries").upsert(
+                        row_payload, on_conflict="circular_id,language"
+                    ).execute()
+                except Exception:
+                    # Fallback if live DB has not yet added `rich_summary` column
+                    row_payload.pop("rich_summary", None)
+                    supabase.table("circular_ai_summaries").upsert(
+                        row_payload, on_conflict="circular_id,language"
+                    ).execute()
+
                 saved += 1
                 logger.info("Saved '%s' AI summary for %s", lang, circ["circular_no"])
             except Exception as exc:
@@ -228,7 +284,7 @@ def sync_summaries(*, limit: int = MAX_SUMMARIES_PER_RUN, dry_run: bool = False)
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Generate missing EN/BN Gemini AI summaries for circulars."
+        description="Generate missing EN/BN banker-grade Gemini AI summaries for circulars."
     )
     parser.add_argument(
         "--limit",

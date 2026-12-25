@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/providers/app_settings_provider.dart';
+import 'core/services/circular_notification_service.dart';
 import 'core/theme/app_theme.dart';
 import 'core/widgets/main_shell.dart';
 
@@ -14,6 +15,7 @@ class BankingPulseApp extends ConsumerWidget {
     final settings = ref.watch(appSettingsProvider);
 
     return MaterialApp(
+      navigatorKey: CircularNotificationService.navigatorKey,
       title: 'Banking Pulse',
       debugShowCheckedModeBanner: false,
       themeMode: settings.themeMode,

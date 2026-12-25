@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/utils/haptics.dart';
+import '../../../../core/widgets/bouncing_tap.dart';
 import '../../data/mock_circulars_data.dart';
 import '../../models/circular_model.dart';
 
@@ -174,12 +175,11 @@ class _TimelineRow extends StatelessWidget {
           Expanded(
             child: Padding(
               padding: EdgeInsets.only(bottom: isLast ? 0 : 12),
-              child: Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  onTap: isViewing ? null : onTap,
-                  borderRadius: BorderRadius.circular(14),
-                  child: Container(
+              child: BouncingTap(
+                onTap: isViewing ? null : onTap,
+                borderRadius: BorderRadius.circular(14),
+                enableHaptic: false,
+                child: Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
                       color: isViewing
@@ -251,7 +251,6 @@ class _TimelineRow extends StatelessWidget {
                       ],
                     ),
                   ),
-                ),
               ),
             ),
           ),

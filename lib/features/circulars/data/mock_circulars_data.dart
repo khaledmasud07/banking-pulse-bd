@@ -30,7 +30,9 @@ abstract final class MockCircularsData {
         'Credit Risk',
         'CL-1',
       ],
-      pageCount: 18,
+      pdfUrl: 'https://www.bb.org.bd/mediaroom/circulars/brpd/nov272024brpd15e.pdf',
+      isMaster: true,
+      masterCategory: 'Loan Classification & Provisioning',
       amendmentChainId: 'loan_classification',
       amendments: const [
         AmendmentNode(
@@ -82,7 +84,7 @@ abstract final class MockCircularsData {
         'Remittance',
         'Authorized Dealer',
       ],
-      pageCount: 9,
+      pdfUrl: 'https://www.bb.org.bd/mediaroom/circulars/fepd/jul222026fepd-122e.pdf',
       amendmentChainId: 'fx_reporting',
       amendments: const [
         AmendmentNode(
@@ -120,7 +122,9 @@ abstract final class MockCircularsData {
       complianceDeadline: DateTime(2027, 1, 15),
       status: CircularStatus.active,
       keywords: ['CRR', 'SLR', 'LCR', 'NSFR', 'Liquidity', 'DOS'],
-      pageCount: 14,
+      pdfUrl: 'https://www.bb.org.bd/mediaroom/circulars/dos/apr022020dosl08.pdf',
+      isMaster: true,
+      masterCategory: 'CRR & SLR Maintenance Framework',
     ),
     CircularModel(
       id: 'psd_11_2026',
@@ -140,7 +144,7 @@ abstract final class MockCircularsData {
       complianceDeadline: DateTime(2027, 1, 20),
       status: CircularStatus.amended,
       keywords: ['PSD', 'MFS', 'BanglaQR', 'Payments', 'IDTP', 'Fintech'],
-      pageCount: 11,
+      pdfUrl: 'https://www.bb.org.bd/mediaroom/circulars/psd/nov202025psd13_glossary.pdf',
       amendmentChainId: 'digital_payments',
       amendments: const [
         AmendmentNode(
@@ -178,7 +182,7 @@ abstract final class MockCircularsData {
       complianceDeadline: DateTime(2027, 1, 31),
       status: CircularStatus.active,
       keywords: ['DFIM', 'NBFI', 'Governance', 'Risk Committee', 'Board'],
-      pageCount: 12,
+      pdfUrl: 'https://www.bb.org.bd/mediaroom/circulars/fid/dec042024dfiml37.pdf',
     ),
     CircularModel(
       id: 'smespd_07_2026',
@@ -197,7 +201,7 @@ abstract final class MockCircularsData {
       effectiveDate: DateTime(2026, 12, 1),
       status: CircularStatus.active,
       keywords: ['SMESPD', 'CMSME', 'Refinance', 'Green Finance', 'Women'],
-      pageCount: 10,
+      pdfUrl: 'https://www.bb.org.bd/mediaroom/circulars/smespd/jul092025smespd02.pdf',
     ),
     CircularModel(
       id: 'acd_04_2026',
@@ -217,7 +221,7 @@ abstract final class MockCircularsData {
       complianceDeadline: DateTime(2027, 2, 15),
       status: CircularStatus.active,
       keywords: ['ACD', 'Agriculture', 'Rural Credit', 'Cold Storage'],
-      pageCount: 8,
+      pdfUrl: 'https://www.bb.org.bd/mediaroom/circulars/acd/aug162026acd-103.pdf',
     ),
     // Older linked circulars so timeline navigation always lands on a real detail view
     CircularModel(
@@ -237,7 +241,7 @@ abstract final class MockCircularsData {
       effectiveDate: DateTime(2025, 9, 1),
       status: CircularStatus.superseded,
       keywords: ['NPL', 'Loan Classification', 'BRPD', 'Transitional'],
-      pageCount: 7,
+      pdfUrl: 'https://www.bb.org.bd/mediaroom/circulars/brpd/dec212025brpdl29e.pdf',
       amendmentChainId: 'loan_classification',
       amendments: const [
         AmendmentNode(
@@ -281,7 +285,7 @@ abstract final class MockCircularsData {
       effectiveDate: DateTime(2023, 6, 1),
       status: CircularStatus.superseded,
       keywords: ['NPL', 'Loan Classification', 'Provisioning', 'BRPD'],
-      pageCount: 16,
+      pdfUrl: 'https://www.bb.org.bd/mediaroom/circulars/brpd/jun202023brpd11.pdf',
       amendmentChainId: 'loan_classification',
       amendments: const [
         AmendmentNode(
@@ -325,7 +329,7 @@ abstract final class MockCircularsData {
       effectiveDate: DateTime(2024, 7, 1),
       status: CircularStatus.superseded,
       keywords: ['FEID', 'FX', 'Export Proceeds', 'LC'],
-      pageCount: 11,
+      pdfUrl: 'https://www.bb.org.bd/mediaroom/circulars/fepd-2/dec152026fepd-214e.pdf',
       amendmentChainId: 'fx_reporting',
       amendments: const [
         AmendmentNode(
@@ -361,7 +365,7 @@ abstract final class MockCircularsData {
       effectiveDate: DateTime(2024, 4, 15),
       status: CircularStatus.superseded,
       keywords: ['PSD', 'BanglaQR', 'MFS', 'Payments'],
-      pageCount: 10,
+      pdfUrl: 'https://www.bb.org.bd/mediaroom/circulars/brpd/apr032024brpd07.pdf',
       amendmentChainId: 'digital_payments',
       amendments: const [
         AmendmentNode(
@@ -398,7 +402,92 @@ abstract final class MockCircularsData {
       effectiveDate: DateTime(2026, 11, 1),
       status: CircularStatus.active,
       keywords: ['Repo', 'Monetary Policy', 'Interest Rate', 'BRPD', 'ALCO'],
-      pageCount: 6,
+      pdfUrl: 'https://www.bb.org.bd/mediaroom/circulars/brpd-2/dec202026brpd-2l20e.pdf',
+    ),
+    // Core Master Circulars & Guidelines
+    CircularModel(
+      id: 'feid_gfet_master',
+      circularNumber: 'GFET Compendium (Vol. 1 & 2)',
+      department: BbDepartment.feid,
+      title:
+          'Guidelines for Foreign Exchange Transactions (GFET) — Master Compendium',
+      summary:
+          'Primary Bangladesh Bank master rulebook governing Authorized Dealer operations, LCs, export proceeds repatriation, NITA accounts, and outward remittances.',
+      keyHighlights: [
+        'Consolidated FX regulations for AD branches and international trade desks.',
+        'Covers import LC settlement, inward/outward remittance, and travel entitlements.',
+        'Read together with subsequent FEID circulars for latest threshold updates.',
+      ],
+      issueDate: DateTime(2026, 7, 1),
+      effectiveDate: DateTime(2026, 7, 1),
+      status: CircularStatus.active,
+      keywords: ['GFET', 'Master Circular', 'FX', 'LC', 'Remittance', 'AD'],
+      pdfUrl: 'https://www.bb.org.bd/aboutus/regulationguideline/foreignexchange/gudforextransvol2_05032018.pdf',
+      isMaster: true,
+      masterCategory: 'Guidelines for Foreign Exchange (GFET)',
+    ),
+    CircularModel(
+      id: 'brpd_single_borrower_master',
+      circularNumber: 'BRPD Master Circular No. 01',
+      department: BbDepartment.brpd,
+      title:
+          'Single Borrower Exposure Limit & Large Loan Concentration Framework',
+      summary:
+          'Defines funded and non-funded exposure ceilings (15% funded / 25% total capital) per individual or group borrower alongside large-loan portfolio caps.',
+      keyHighlights: [
+        'Funded exposure capped at 15% and aggregate exposure at 25% of eligible capital.',
+        'Mandatory Bangladesh Bank NOC prior to exceeding prudential exceptions.',
+        'Quarterly large-loan concentration reporting by Credit Risk Management.',
+      ],
+      issueDate: DateTime(2026, 5, 18),
+      effectiveDate: DateTime(2026, 6, 1),
+      status: CircularStatus.active,
+      keywords: ['Single Borrower', 'Exposure Limit', 'Master Circular', 'BRPD', 'Credit'],
+      pdfUrl: 'https://www.bb.org.bd/mediaroom/circulars/brpd/jan162022brpd01e.pdf',
+      isMaster: true,
+      masterCategory: 'Single Borrower Exposure Limit',
+    ),
+    CircularModel(
+      id: 'brpd_risk_mgmt_master',
+      circularNumber: 'BRPD Risk Management Master',
+      department: BbDepartment.brpd,
+      title:
+          'Bank Company Act Governance & Core Risk Management Guidelines (IC&C, Credit, ALM)',
+      summary:
+          'Core supervisory framework aligning Bank Company Act board governance, Risk Management Committee oversight, and six core banking risk areas.',
+      keyHighlights: [
+        'Covers Credit, ALM, FX, Internal Control & Compliance, Money Laundering, and IT Risk.',
+        'Defines Chief Risk Officer (CRO) independence and Board Risk Committee charter.',
+        'Semi-annual Comprehensive Risk Management Report (CRMR) submission.',
+      ],
+      issueDate: DateTime(2026, 4, 10),
+      effectiveDate: DateTime(2026, 4, 15),
+      status: CircularStatus.active,
+      keywords: ['Bank Company Act', 'Risk Management', 'Master Circular', 'Governance', 'BRPD'],
+      pdfUrl: 'https://www.bb.org.bd/aboutus/regulationguideline/bankriskmngment2018.pdf',
+      isMaster: true,
+      masterCategory: 'Bank Company Act & Risk Management',
+    ),
+    CircularModel(
+      id: 'dos_bfiu_mlpa_master',
+      circularNumber: 'BFIU Master Circular No. 26',
+      department: BbDepartment.dos,
+      title:
+          'BFIU / MLPA & Anti-Terrorism Compliance Master Guidelines for Banks & MFS',
+      summary:
+          'Consolidated Money Laundering Prevention Act (MLPA) & BFIU master instructions covering e-KYC, PEP screening, TBML checks, and goAML STR/CTR filing.',
+      keyHighlights: [
+        'Mandatory Trade-Based Money Laundering (TBML) price verification on LCs.',
+        'Tiered e-KYC onboarding rules and Beneficial Ownership verification.',
+        'Immediate goAML STR submission upon detecting suspicious patterns.',
+      ],
+      issueDate: DateTime(2026, 3, 22),
+      effectiveDate: DateTime(2026, 4, 1),
+      status: CircularStatus.active,
+      keywords: ['BFIU', 'MLPA', 'AML', 'KYC', 'Master Circular', 'Compliance'],
+      pdfUrl: 'https://www.bb.org.bd/mediaroom/circulars/aml/jun162020bfiu26.pdf',
+      isMaster: true,
+      masterCategory: 'BFIU / MLPA Compliance Master',
     ),
   ];
 

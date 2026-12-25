@@ -1,24 +1,87 @@
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/utils/haptics.dart';
+import '../../../core/widgets/bouncing_tap.dart';
+import '../../../core/widgets/glass_container.dart';
 import '../../../core/widgets/ios_screen_header.dart';
+import '../../../core/widgets/ios_toast.dart';
+import '../../../core/widgets/staggered_entrance.dart';
 import '../models/circular_model.dart';
 import '../providers/circulars_provider.dart';
 import 'circular_detail_screen.dart';
 import 'widgets/circular_card.dart';
 
-/// Phase 2 Circulars Tab with scrollable department filter bar and live feed.
-class CircularsScreen extends ConsumerWidget {
+/// Circulars Tab with `All Circulars | Master Circulars` switcher,
+/// pull-to-refresh + spinning header Refresh button, and department filters.
+class CircularsScreen extends ConsumerStatefulWidget {
   const CircularsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<CircularsScreen> createState() => _CircularsScreenState();
+}
+
+class _CircularsScreenState extends ConsumerState<CircularsScreen>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _spinController;
+  bool _isRefreshing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _spinController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 850),
+    );
+  }
+
+  @override
+  void dispose() {
+    _spinController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _handleRefresh({bool showToast = true}) async {
+    if (_isRefreshing) return;
+    AppHaptics.light();
+    setState(() => _isRefreshing = true);
+    _spinController.repeat();
+
+    try {
+      final result =
+          await ref.read(circularsDataProvider.notifier).refresh();
+      if (!mounted) return;
+      if (showToast) {
+        final msg = result.newCirculars.isNotEmpty
+            ? 'Circulars updated (${result.newCirculars.length} new)'
+            : 'Already up to date (${result.totalCount} circulars)';
+        showIosToast(
+          context,
+          message: msg,
+          icon: CupertinoIcons.checkmark_circle_fill,
+        );
+      }
+    } finally {
+      if (mounted) {
+        _spinController.stop();
+        _spinController.reset();
+        setState(() => _isRefreshing = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final brightness = Theme.of(context).brightness;
+    final isDark = brightness == Brightness.dark;
+    final segment = ref.watch(circularsSegmentProvider);
     final selectedDept = ref.watch(selectedDepartmentProvider);
-    final circulars = ref.watch(filteredCircularsProvider);
+    final circulars = segment == CircularsSegment.master
+        ? ref.watch(masterCircularsProvider)
+        : ref.watch(filteredCircularsProvider);
     final accent = AppColors.accent(brightness);
     final bottomSpace = MediaQuery.paddingOf(context).bottom + 104;
 
@@ -36,12 +99,91 @@ class CircularsScreen extends ConsumerWidget {
               16,
               MediaQuery.paddingOf(context).top + 12,
               16,
-              12,
+              10,
             ),
-            sliver: const SliverToBoxAdapter(
+            sliver: SliverToBoxAdapter(
               child: IosScreenHeader(
                 eyebrow: 'BANGLADESH BANK',
                 title: 'Circulars',
+                trailing: Semantics(
+                  button: true,
+                  label: 'Refresh Circulars',
+                  child: BouncingTap(
+                    onTap: () => _handleRefresh(showToast: true),
+                    borderRadius: BorderRadius.circular(999),
+                    enableHaptic: false,
+                    child: SizedBox(
+                      width: 40,
+                      height: 40,
+                      child: GlassContainer(
+                        borderRadius: BorderRadius.circular(999),
+                        blurSigma: 20,
+                        backgroundColor: isDark
+                            ? const Color(0xCC1C1C1E)
+                            : const Color(0xE6FFFFFF),
+                        borderColor: AppColors.border(brightness),
+                        shadows: const [],
+                        child: Center(
+                          child: RotationTransition(
+                            turns: _spinController,
+                            child: Icon(
+                              CupertinoIcons.refresh,
+                              size: 18,
+                              color: accent,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+
+          CupertinoSliverRefreshControl(
+            onRefresh: () => _handleRefresh(showToast: true),
+          ),
+
+          // Prominent All Circulars | Master Circulars frosted switcher
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+            sliver: SliverToBoxAdapter(
+              child: GlassContainer(
+                borderRadius: BorderRadius.circular(14),
+                blurSigma: 18,
+                padding: const EdgeInsets.all(3),
+                backgroundColor: AppColors.neutralFill(brightness),
+                borderColor: AppColors.border(brightness),
+                shadows: const [],
+                child: SizedBox(
+                  width: double.infinity,
+                  child: CupertinoSlidingSegmentedControl<CircularsSegment>(
+                    groupValue: segment,
+                    thumbColor:
+                        isDark ? const Color(0xFF3A3A3C) : Colors.white,
+                    backgroundColor: Colors.transparent,
+                    onValueChanged: (value) {
+                      if (value == null) return;
+                      AppHaptics.light();
+                      ref.read(circularsSegmentProvider.notifier).select(value);
+                    },
+                    children: {
+                      for (final seg in CircularsSegment.values)
+                        seg: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: Text(
+                            seg.label,
+                            style: AppTextStyles.subheadline(brightness)
+                                .copyWith(
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textPrimary(brightness),
+                            ),
+                          ),
+                        ),
+                    },
+                  ),
+                ),
               ),
             ),
           ),
@@ -62,13 +204,13 @@ class CircularsScreen extends ConsumerWidget {
                   final label = dept?.code ?? 'All';
                   final chipColor = dept?.colorFor(brightness) ?? accent;
 
-                  return GestureDetector(
+                  return BouncingTap(
                     onTap: () {
-                      AppHaptics.light();
                       ref
                           .read(selectedDepartmentProvider.notifier)
                           .select(dept);
                     },
+                    borderRadius: BorderRadius.circular(999),
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 220),
                       curve: Curves.easeOutCubic,
@@ -114,9 +256,11 @@ class CircularsScreen extends ConsumerWidget {
               child: Row(
                 children: [
                   Text(
-                    selectedDept == null
-                        ? 'ALL DEPARTMENTS'
-                        : selectedDept.fullName.toUpperCase(),
+                    segment == CircularsSegment.master
+                        ? 'CORE MASTER GUIDELINES'
+                        : (selectedDept == null
+                            ? 'ALL DEPARTMENTS'
+                            : selectedDept.fullName.toUpperCase()),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTextStyles.categoryTag(brightness),
@@ -131,13 +275,13 @@ class CircularsScreen extends ConsumerWidget {
             ),
           ),
 
-          // Animated filtered circular list
+          // Animated filtered circular list (All or Pinned Master Guidelines)
           SliverPadding(
             padding: EdgeInsets.fromLTRB(16, 0, 16, bottomSpace),
             sliver: SliverToBoxAdapter(
               child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 260),
-                switchInCurve: Curves.easeOutCubic,
+                duration: const Duration(milliseconds: 280),
+                switchInCurve: Curves.easeOutExpo,
                 switchOutCurve: Curves.easeInCubic,
                 transitionBuilder: (child, animation) {
                   return FadeTransition(
@@ -152,22 +296,229 @@ class CircularsScreen extends ConsumerWidget {
                   );
                 },
                 child: Column(
-                  key: ValueKey(selectedDept?.code ?? 'ALL'),
+                  key: ValueKey('${segment.name}_${selectedDept?.code ?? 'ALL'}'),
                   children: [
-                    for (int i = 0; i < circulars.length; i++) ...[
-                      CircularCard(
-                        circular: circulars[i],
-                        onTap: () =>
-                            pushCircularDetail(context, circulars[i]),
-                      ),
-                      if (i < circulars.length - 1) const SizedBox(height: 12),
-                    ],
+                    if (circulars.isEmpty)
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(24),
+                        decoration: BoxDecoration(
+                          color: AppColors.card(brightness),
+                          borderRadius: BorderRadius.circular(22),
+                          border: Border.all(color: AppColors.border(brightness)),
+                        ),
+                        child: Text(
+                          'No circulars found for this department filter.',
+                          textAlign: TextAlign.center,
+                          style: AppTextStyles.callout(brightness),
+                        ),
+                      )
+                    else if (segment == CircularsSegment.master)
+                      for (int i = 0; i < circulars.length; i++) ...[
+                        StaggeredEntrance(
+                          index: i,
+                          child: _MasterCircularCard(
+                            circular: circulars[i],
+                            onTap: () => pushCircularDetail(
+                              context,
+                              circulars[i],
+                              heroTag: 'circ_master_${circulars[i].id}',
+                            ),
+                          ),
+                        ),
+                        if (i < circulars.length - 1)
+                          const SizedBox(height: 12),
+                      ]
+                    else
+                      for (int i = 0; i < circulars.length; i++) ...[
+                        StaggeredEntrance(
+                          index: i,
+                          child: CircularCard(
+                            circular: circulars[i],
+                            heroTag: 'circ_feed_${circulars[i].id}',
+                            onTap: () => pushCircularDetail(
+                              context,
+                              circulars[i],
+                              heroTag: 'circ_feed_${circulars[i].id}',
+                            ),
+                          ),
+                        ),
+                        if (i < circulars.length - 1)
+                          const SizedBox(height: 12),
+                      ],
                   ],
                 ),
               ),
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _MasterCircularCard extends StatelessWidget {
+  const _MasterCircularCard({
+    required this.circular,
+    required this.onTap,
+  });
+
+  final CircularModel circular;
+  final VoidCallback onTap;
+
+  IconData _categoryIcon() {
+    final lower = '${circular.masterCategory ?? ''} ${circular.title}'.toLowerCase();
+    if (lower.contains('gfet') || lower.contains('foreign exchange')) {
+      return CupertinoIcons.globe;
+    }
+    if (lower.contains('single borrower') || lower.contains('exposure')) {
+      return CupertinoIcons.chart_pie_fill;
+    }
+    if (lower.contains('bfiu') || lower.contains('mlpa')) {
+      return CupertinoIcons.lock_shield_fill;
+    }
+    if (lower.contains('crr') || lower.contains('slr')) {
+      return CupertinoIcons.layers_alt_fill;
+    }
+    if (lower.contains('risk') || lower.contains('company act')) {
+      return CupertinoIcons.building_2_fill;
+    }
+    return CupertinoIcons.shield_lefthalf_fill;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final brightness = Theme.of(context).brightness;
+    final isDark = brightness == Brightness.dark;
+    final deptColor = circular.department.colorFor(brightness);
+    final emerald = AppColors.brandEmerald(brightness);
+
+    return BouncingTap(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(22),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: AppColors.card(brightness),
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(
+            color: deptColor.withValues(alpha: isDark ? 0.34 : 0.22),
+            width: 1,
+          ),
+          boxShadow: isDark
+              ? null
+              : [
+                  BoxShadow(
+                    color: deptColor.withValues(alpha: 0.06),
+                    blurRadius: 16,
+                    offset: const Offset(0, 6),
+                    spreadRadius: -4,
+                  ),
+                ],
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: deptColor.withValues(alpha: isDark ? 0.22 : 0.12),
+                borderRadius: BorderRadius.circular(13),
+              ),
+              child: Icon(_categoryIcon(), size: 21, color: deptColor),
+            ),
+            const SizedBox(width: 13),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2.5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: emerald.withValues(alpha: isDark ? 0.22 : 0.12),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          'MASTER · ${circular.department.code}',
+                          style: AppTextStyles.categoryTag(brightness).copyWith(
+                            color: emerald,
+                            fontSize: 9.5,
+                          ),
+                        ),
+                      ),
+                      const Spacer(),
+                      Icon(
+                        CupertinoIcons.pin_fill,
+                        size: 13,
+                        color: deptColor,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    circular.masterCategory ?? circular.circularNumber,
+                    style: AppTextStyles.caption(brightness).copyWith(
+                      color: deptColor,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Hero(
+                    tag: 'circ_master_${circular.id}',
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: Text(
+                        circular.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.headline(brightness).copyWith(
+                          fontSize: 15,
+                          height: 1.28,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      Icon(
+                        CupertinoIcons.calendar,
+                        size: 12,
+                        color: AppColors.textTertiary(brightness),
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(
+                          '${circular.circularNumber} · ${circular.formattedIssueDate}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyles.caption(brightness).copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 6),
+            Padding(
+              padding: const EdgeInsets.only(top: 14),
+              child: Icon(
+                CupertinoIcons.chevron_right,
+                size: 15,
+                color: AppColors.textTertiary(brightness),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

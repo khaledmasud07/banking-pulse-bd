@@ -27,29 +27,49 @@ class BentoMetricCard extends StatelessWidget {
     final sparkColor = metric.deltaSentiment == DeltaSentiment.neutral
         ? AppColors.accent(brightness)
         : sentimentFg;
+    final categoryTint = switch (metric.section) {
+      DashboardSection.monetaryRates => AppColors.brandEmerald(brightness),
+      DashboardSection.forexExternal => AppColors.accent(brightness),
+      DashboardSection.sectorHealth => isDark
+          ? AppColors.systemIndigoDark
+          : AppColors.systemIndigoLight,
+    };
 
     final cardDecoration = BoxDecoration(
-      color: AppColors.card(brightness),
-      borderRadius: BorderRadius.circular(22),
-      border: Border.all(color: AppColors.border(brightness), width: 1),
-      boxShadow: isDark
-          ? null
-          : [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.04),
-                blurRadius: 16,
-                offset: const Offset(0, 6),
-                spreadRadius: -4,
-              ),
-            ],
+      gradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: isDark
+            ? [
+                Color.alphaBlend(
+                  categoryTint.withValues(alpha: 0.14),
+                  const Color(0xFF14181E),
+                ),
+                const Color(0xFF161618),
+              ]
+            : [
+                Color.alphaBlend(
+                  categoryTint.withValues(alpha: 0.045),
+                  const Color(0xFFFFFFFF),
+                ),
+                const Color(0xFFFAFAFC),
+              ],
+      ),
+      borderRadius: BorderRadius.circular(24),
+      border: Border.all(
+        color: isDark
+            ? Colors.white.withValues(alpha: 0.12)
+            : Colors.black.withValues(alpha: 0.06),
+        width: 0.5,
+      ),
     );
 
     return BouncingTap(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(22),
+      borderRadius: BorderRadius.circular(24),
       child: Container(
         decoration: cardDecoration,
-        padding: EdgeInsets.all(metric.isWide ? 16 : 14),
+        padding: EdgeInsets.all(metric.isWide ? 20 : 18),
         child: metric.isWide
             ? _WideCardContent(metric: metric, sparkColor: sparkColor)
             : _CompactCardContent(metric: metric, sparkColor: sparkColor),
@@ -142,8 +162,8 @@ class _WideCardContent extends StatelessWidget {
                 child: SparklineChart(
                   points: metric.sparklinePoints,
                   lineColor: sparkColor,
-                  height: 54,
-                  strokeWidth: 2.3,
+                  height: 56,
+                  strokeWidth: 2.7,
                 ),
               ),
             ),
@@ -213,8 +233,8 @@ class _CompactCardContent extends StatelessWidget {
         SparklineChart(
           points: metric.sparklinePoints,
           lineColor: sparkColor,
-          height: 34,
-          strokeWidth: 2.0,
+          height: 36,
+          strokeWidth: 2.35,
         ),
         const SizedBox(height: 8),
         DeltaBadge(

@@ -13,17 +13,25 @@ final offlineCacheServiceProvider = Provider<OfflineCacheService>((ref) {
 class OfflineCacheState {
   const OfflineCacheState({
     this.items = const {},
+    this.verifiedPageCounts = const {},
     this.downloadingIds = const {},
+    this.lastErrorById = const {},
     this.isLoaded = false,
   });
 
   final Map<String, OfflineCircularModel> items;
+  final Map<String, int> verifiedPageCounts;
   final Set<String> downloadingIds;
+  final Map<String, String> lastErrorById;
   final bool isLoaded;
 
   bool isCached(String circularId) => items.containsKey(circularId);
   bool isDownloading(String circularId) => downloadingIds.contains(circularId);
   OfflineCircularModel? entryFor(String circularId) => items[circularId];
+  String? errorFor(String circularId) => lastErrorById[circularId];
+
+  int? verifiedPageCountFor(String circularId) =>
+      items[circularId]?.actualPageCount ?? verifiedPageCounts[circularId];
 
   int get totalBytes =>
       items.values.fold<int>(0, (sum, e) => sum + e.fileSizeBytes);
@@ -32,12 +40,16 @@ class OfflineCacheState {
 
   OfflineCacheState copyWith({
     Map<String, OfflineCircularModel>? items,
+    Map<String, int>? verifiedPageCounts,
     Set<String>? downloadingIds,
+    Map<String, String>? lastErrorById,
     bool? isLoaded,
   }) {
     return OfflineCacheState(
       items: items ?? this.items,
+      verifiedPageCounts: verifiedPageCounts ?? this.verifiedPageCounts,
       downloadingIds: downloadingIds ?? this.downloadingIds,
+      lastErrorById: lastErrorById ?? this.lastErrorById,
       isLoaded: isLoaded ?? this.isLoaded,
     );
   }
@@ -54,31 +66,69 @@ class OfflineCacheNotifier extends Notifier<OfflineCacheState> {
     if (state.isLoaded) return;
     final service = ref.read(offlineCacheServiceProvider);
     final items = await service.readAllCached();
-    state = state.copyWith(items: items, isLoaded: true);
+    final pageCounts = await service.readVerifiedPageCounts();
+    state = state.copyWith(
+      items: items,
+      verifiedPageCounts: pageCounts,
+      isLoaded: true,
+    );
   }
 
-  Future<OfflineCircularModel?> cacheCircular(CircularModel circular) async {
+  Future<OfflineCircularModel?> cacheCircular(
+    CircularModel circular, {
+    void Function(double progress)? onProgress,
+  }) async {
     if (state.isDownloading(circular.id)) return null;
+    final nextErrors = Map<String, String>.from(state.lastErrorById)
+      ..remove(circular.id);
     state = state.copyWith(
       downloadingIds: {...state.downloadingIds, circular.id},
+      lastErrorById: nextErrors,
     );
 
     final service = ref.read(offlineCacheServiceProvider);
-    final entry = await service.cacheCircular(circular);
+    final entry = await service.cacheCircular(
+      circular,
+      onProgress: onProgress,
+    );
 
     final nextDownloading = Set<String>.from(state.downloadingIds)
       ..remove(circular.id);
     final nextItems = Map<String, OfflineCircularModel>.from(state.items);
     if (entry != null) {
       nextItems[circular.id] = entry;
+    } else if (service.lastErrorMessage != null) {
+      nextErrors[circular.id] = service.lastErrorMessage!;
     }
 
     state = state.copyWith(
       items: nextItems,
       downloadingIds: nextDownloading,
+      lastErrorById: nextErrors,
       isLoaded: true,
     );
     return entry;
+  }
+
+  Future<void> recordVerifiedPageCount(String circularId, int pageCount) async {
+    if (pageCount <= 0) return;
+    if (state.verifiedPageCountFor(circularId) == pageCount) return;
+
+    final nextCounts = Map<String, int>.from(state.verifiedPageCounts)
+      ..[circularId] = pageCount;
+    final nextItems = Map<String, OfflineCircularModel>.from(state.items);
+    final existing = nextItems[circularId];
+    if (existing != null) {
+      nextItems[circularId] = existing.copyWith(actualPageCount: pageCount);
+    }
+
+    state = state.copyWith(
+      verifiedPageCounts: nextCounts,
+      items: nextItems,
+    );
+    await ref
+        .read(offlineCacheServiceProvider)
+        .saveVerifiedPageCount(circularId, pageCount);
   }
 
   Future<void> removeCached(String circularId) async {
@@ -92,7 +142,11 @@ class OfflineCacheNotifier extends Notifier<OfflineCacheState> {
   Future<void> clearAll() async {
     final service = ref.read(offlineCacheServiceProvider);
     await service.clearAllCache();
-    state = state.copyWith(items: const {});
+    state = state.copyWith(
+      items: const {},
+      verifiedPageCounts: const {},
+      lastErrorById: const {},
+    );
   }
 }
 

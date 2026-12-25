@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:fl_chart/fl_chart.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/theme/app_colors.dart';
@@ -32,7 +33,7 @@ class _MetricDetailBody extends StatefulWidget {
 }
 
 class _MetricDetailBodyState extends State<_MetricDetailBody> {
-  int? _selectedIndex;
+  int? _selectedSpotIndex;
 
   @override
   Widget build(BuildContext context) {
@@ -48,8 +49,8 @@ class _MetricDetailBodyState extends State<_MetricDetailBody> {
 
     final history = metric.sixMonthHistory;
     final activePoint =
-        _selectedIndex != null && _selectedIndex! < history.length
-            ? history[_selectedIndex!]
+        _selectedSpotIndex != null && _selectedSpotIndex! < history.length
+            ? history[_selectedSpotIndex!]
             : null;
 
     final values = history.map((e) => e.value).toList(growable: false);
@@ -58,7 +59,51 @@ class _MetricDetailBodyState extends State<_MetricDetailBody> {
     final range = maxVal - minVal;
     final yPadding = range == 0 ? 1.0 : range * 0.28;
 
+    final spots = List<FlSpot>.generate(
+      history.length,
+      (i) => FlSpot(i.toDouble(), history[i].value),
+      growable: false,
+    );
+
+    final primaryBar = LineChartBarData(
+      spots: spots,
+      isCurved: true,
+      curveSmoothness: 0.30,
+      preventCurveOverShooting: true,
+      color: lineColor,
+      barWidth: 3.0,
+      isStrokeCapRound: true,
+      dotData: FlDotData(
+        show: true,
+        getDotPainter: (spot, _, _, _) {
+          final active = spot.x.round() == _selectedSpotIndex;
+          return FlDotCirclePainter(
+            radius: active ? 6.5 : 3.2,
+            color: active ? lineColor : lineColor.withValues(alpha: 0.85),
+            strokeWidth: active ? 3.0 : 1.5,
+            strokeColor: active
+                ? Colors.white
+                : AppColors.secondaryCard(brightness),
+          );
+        },
+      ),
+      belowBarData: BarAreaData(
+        show: true,
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            lineColor.withValues(alpha: 0.24),
+            lineColor.withValues(alpha: 0.0),
+          ],
+        ),
+      ),
+    );
+
     return SingleChildScrollView(
+      physics: const BouncingScrollPhysics(
+        parent: AlwaysScrollableScrollPhysics(),
+      ),
       padding: EdgeInsets.fromLTRB(20, 14, 20, bottomPadding + 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -147,8 +192,8 @@ class _MetricDetailBodyState extends State<_MetricDetailBody> {
           const SizedBox(height: 4),
           Text(
             activePoint != null
-                ? 'Selected observation · Release chart to reset'
-                : '6-month trend · Touch & drag chart to inspect points',
+                ? 'Pinned ${activePoint.label} · Tap or drag another point to switch'
+                : '6-month trend · Tap or drag any point to pin value',
             style: AppTextStyles.caption(brightness),
           ),
 
@@ -161,7 +206,7 @@ class _MetricDetailBodyState extends State<_MetricDetailBody> {
             decoration: BoxDecoration(
               color: AppColors.secondaryCard(brightness),
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: AppColors.border(brightness), width: 1),
+              border: Border.all(color: AppColors.border(brightness), width: 0.5),
             ),
             child: LineChart(
               LineChartData(
@@ -169,6 +214,29 @@ class _MetricDetailBodyState extends State<_MetricDetailBody> {
                 maxX: (history.length - 1).toDouble(),
                 minY: minVal - yPadding,
                 maxY: maxVal + yPadding,
+                showingTooltipIndicators: _selectedSpotIndex != null
+                    ? [
+                        ShowingTooltipIndicators([
+                          LineBarSpot(
+                            primaryBar,
+                            0,
+                            spots[_selectedSpotIndex!],
+                          ),
+                        ]),
+                      ]
+                    : const [],
+                extraLinesData: ExtraLinesData(
+                  verticalLines: _selectedSpotIndex != null
+                      ? [
+                          VerticalLine(
+                            x: _selectedSpotIndex!.toDouble(),
+                            color: lineColor.withValues(alpha: 0.55),
+                            strokeWidth: 1.5,
+                            dashArray: const [4, 4],
+                          ),
+                        ]
+                      : const [],
+                ),
                 gridData: FlGridData(
                   show: true,
                   drawVerticalLine: false,
@@ -219,7 +287,7 @@ class _MetricDetailBodyState extends State<_MetricDetailBody> {
                         if (idx < 0 || idx >= history.length) {
                           return const SizedBox.shrink();
                         }
-                        final isActive = idx == _selectedIndex;
+                        final isActive = idx == _selectedSpotIndex;
                         return Padding(
                           padding: const EdgeInsets.only(top: 8),
                           child: Text(
@@ -239,27 +307,34 @@ class _MetricDetailBodyState extends State<_MetricDetailBody> {
                   ),
                 ),
                 lineTouchData: LineTouchData(
-                  handleBuiltInTouches: true,
+                  handleBuiltInTouches: false,
+                  touchSpotThreshold: 28,
                   touchCallback: (event, response) {
-                    if (!event.isInterestedForInteractions ||
-                        response?.lineBarSpots == null ||
-                        response!.lineBarSpots!.isEmpty) {
-                      if (_selectedIndex != null) {
-                        setState(() => _selectedIndex = null);
-                      }
-                      return;
-                    }
-                    final idx = response.lineBarSpots!.first.x.round();
-                    if (idx != _selectedIndex) {
-                      AppHaptics.selection();
-                      setState(() => _selectedIndex = idx);
+                    final isSelectionEvent =
+                        event is FlTapDownEvent ||
+                        event is FlTapUpEvent ||
+                        event is FlPanStartEvent ||
+                        event is FlPanUpdateEvent ||
+                        event is FlLongPressStart ||
+                        event is FlLongPressMoveUpdate;
+                    if (!isSelectionEvent) return;
+                    final hitSpots = response?.lineBarSpots;
+                    if (hitSpots == null || hitSpots.isEmpty) return;
+
+                    final idx = hitSpots.first.spotIndex.clamp(
+                      0,
+                      history.length - 1,
+                    );
+                    if (idx != _selectedSpotIndex) {
+                      HapticFeedback.selectionClick();
+                      setState(() => _selectedSpotIndex = idx);
                     }
                   },
                   getTouchedSpotIndicator: (_, indexes) {
                     return indexes.map((_) {
                       return TouchedSpotIndicatorData(
                         FlLine(
-                          color: lineColor.withValues(alpha: 0.45),
+                          color: lineColor.withValues(alpha: 0.55),
                           strokeWidth: 1.5,
                           dashArray: const [4, 4],
                         ),
@@ -267,10 +342,10 @@ class _MetricDetailBodyState extends State<_MetricDetailBody> {
                           show: true,
                           getDotPainter: (_, _, _, _) =>
                               FlDotCirclePainter(
-                            radius: 5.5,
+                            radius: 6.5,
                             color: lineColor,
-                            strokeWidth: 2.5,
-                            strokeColor: AppColors.card(brightness),
+                            strokeWidth: 3.0,
+                            strokeColor: Colors.white,
                           ),
                         ),
                       );
@@ -294,50 +369,14 @@ class _MetricDetailBodyState extends State<_MetricDetailBody> {
                             color: Colors.white,
                             fontWeight: FontWeight.w600,
                             fontSize: 12,
+                            fontFeatures: [FontFeature.tabularFigures()],
                           ),
                         );
                       }).toList();
                     },
                   ),
                 ),
-                lineBarsData: [
-                  LineChartBarData(
-                    spots: List<FlSpot>.generate(
-                      history.length,
-                      (i) => FlSpot(i.toDouble(), history[i].value),
-                      growable: false,
-                    ),
-                    isCurved: true,
-                    curveSmoothness: 0.30,
-                    preventCurveOverShooting: true,
-                    color: lineColor,
-                    barWidth: 3.0,
-                    isStrokeCapRound: true,
-                    dotData: FlDotData(
-                      show: true,
-                      getDotPainter: (spot, _, _, _) {
-                        final active = spot.x.round() == _selectedIndex;
-                        return FlDotCirclePainter(
-                          radius: active ? 5.0 : 3.2,
-                          color: lineColor,
-                          strokeWidth: active ? 2.5 : 1.5,
-                          strokeColor: AppColors.secondaryCard(brightness),
-                        );
-                      },
-                    ),
-                    belowBarData: BarAreaData(
-                      show: true,
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          lineColor.withValues(alpha: 0.24),
-                          lineColor.withValues(alpha: 0.0),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
+                lineBarsData: [primaryBar],
               ),
               duration: const Duration(milliseconds: 280),
             ),

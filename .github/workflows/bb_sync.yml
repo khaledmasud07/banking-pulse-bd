@@ -6,6 +6,11 @@ on:
     - cron: "0 */3 * * *"
   workflow_dispatch:
     inputs:
+      start_year:
+        description: "Start year for circular backfill (e.g., 2010 for full 2010-2026 archive, default 2026)"
+        required: false
+        default: "2026"
+        type: string
       dry_run:
         description: "Run scrapers in dry-run mode (no DB/storage writes)"
         required: false
@@ -25,7 +30,7 @@ jobs:
   sync:
     name: Scrape BB Data & Generate Summaries
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: scraper
@@ -57,10 +62,11 @@ jobs:
 
       - name: Sync Bangladesh Bank circulars & PDFs
         run: |
+          START_YEAR="${{ inputs.start_year || '2026' }}"
           if [ "${{ inputs.dry_run }}" = "true" ]; then
-            python scrape_circulars.py --dry-run
+            python scrape_circulars.py --start-year "$START_YEAR" --dry-run
           else
-            python scrape_circulars.py
+            python scrape_circulars.py --start-year "$START_YEAR"
           fi
 
       - name: Sync dashboard macro indicators

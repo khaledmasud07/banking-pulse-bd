@@ -1,15 +1,26 @@
 import 'package:banking_pulse_bd/app.dart';
+import 'package:banking_pulse_bd/core/providers/notification_preferences_provider.dart';
 import 'package:banking_pulse_bd/core/repositories/circulars_repository.dart';
 import 'package:banking_pulse_bd/core/repositories/dashboard_repository.dart';
 import 'package:banking_pulse_bd/core/repositories/news_repository.dart';
 import 'package:banking_pulse_bd/core/repositories/user_sync_repository.dart';
+import 'package:banking_pulse_bd/core/services/dashboard_ticker_service.dart';
+import 'package:banking_pulse_bd/core/services/offline_cache_service.dart';
 import 'package:banking_pulse_bd/features/circulars/data/mock_circulars_data.dart';
+import 'package:banking_pulse_bd/features/circulars/models/circular_model.dart';
+import 'package:banking_pulse_bd/features/dashboard/data/mock_dashboard_data.dart';
+import 'package:banking_pulse_bd/features/news/data/mock_news_data.dart';
+import 'package:banking_pulse_bd/features/news/models/news_article_model.dart';
+import 'package:banking_pulse_bd/features/news/presentation/news_reader_screen.dart';
 import 'package:banking_pulse_bd/features/pdf_viewer/models/pdf_annotation_models.dart';
+import 'package:banking_pulse_bd/features/pdf_viewer/presentation/pdf_viewer_screen.dart';
 import 'package:banking_pulse_bd/features/pdf_viewer/providers/pdf_annotations_provider.dart';
 import 'package:banking_pulse_bd/features/saved/models/deadline_item_model.dart';
 import 'package:banking_pulse_bd/features/saved/models/offline_circular_model.dart';
 import 'package:banking_pulse_bd/features/saved/providers/deadlines_provider.dart';
+import 'package:banking_pulse_bd/features/saved/providers/offline_cache_provider.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -25,10 +36,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Banking Pulse'), findsOneWidget);
+    expect(find.text('LIVE BANGLADESH BANK PULSE'), findsOneWidget);
     expect(find.text('Monetary & Rates'), findsOneWidget);
     expect(find.text('Policy Rate (Repo)'), findsOneWidget);
-    expect(find.text('10.00%'), findsOneWidget);
-    expect(find.text('+0.50%'), findsOneWidget);
+    expect(find.text('10.00%'), findsWidgets);
+    expect(find.text('+0.50%'), findsWidgets);
     expect(find.text('↑'), findsWidgets);
 
     await tester.scrollUntilVisible(
@@ -36,7 +48,7 @@ void main() {
       250,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.text('৳120.00'), findsOneWidget);
+    expect(find.text('৳120.00'), findsWidgets);
 
     await tester.scrollUntilVisible(
       find.text('Sector Health & Macro'),
@@ -54,12 +66,24 @@ void main() {
     await tester.pumpWidget(const ProviderScope(child: BankingPulseApp()));
     await tester.pumpAndSettle();
 
+    await tester.scrollUntilVisible(
+      find.text('Policy Rate (Repo)'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Policy Rate (Repo)'));
     await tester.pumpAndSettle();
 
     expect(find.text('WHAT THIS MEANS FOR BANKERS'), findsOneWidget);
     expect(find.text('6M Low'), findsOneWidget);
     expect(find.text('6M High'), findsOneWidget);
+
+    // Tapping a chart data point pins it cleanly even after finger release
+    final chartCenter = tester.getCenter(find.byType(LineChart).last);
+    await tester.tapAt(Offset(chartCenter.dx - 40, chartCenter.dy));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Pinned '), findsOneWidget);
   });
 
   testWidgets('Settings sheet toggles Dark Mode and Font Size', (
@@ -74,7 +98,7 @@ void main() {
     expect(find.text('Display & Reading'), findsOneWidget);
     expect(find.text('True Dark Mode'), findsOneWidget);
 
-    await tester.tap(find.byType(CupertinoSwitch));
+    await tester.tap(find.byType(CupertinoSwitch).first);
     await tester.pumpAndSettle();
     expect(find.text('OLED #000000 enabled'), findsOneWidget);
 
@@ -193,7 +217,7 @@ void main() {
     },
   );
 
-  testWidgets('Saved tab displays Bookmarks filter chips, Storage Used, and Deadlines calendar', (
+  testWidgets('Saved tab displays Bookmarks filter chips without Clear Cache and Deadlines calendar', (
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(const ProviderScope(child: BankingPulseApp()));
@@ -206,13 +230,8 @@ void main() {
     expect(find.text('Deadlines'), findsOneWidget);
     expect(find.text('Circulars'), findsWidgets);
     expect(find.text('BRPD Circular No. 14'), findsOneWidget);
-
-    await tester.scrollUntilVisible(
-      find.text('Storage Used'),
-      250,
-      scrollable: find.byType(Scrollable).first,
-    );
-    expect(find.text('Storage Used'), findsOneWidget);
+    expect(find.text('Clear Cache'), findsNothing);
+    expect(find.text('Storage Used'), findsNothing);
 
     await tester.tap(find.text('Deadlines'));
     await tester.pumpAndSettle();
@@ -285,7 +304,19 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
       await tester.pumpAndSettle();
 
+      expect(find.text('EXECUTIVE SUMMARY'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('KEY TAKEAWAYS'),
+        180,
+        scrollable: find.byType(Scrollable).last,
+      );
       expect(find.text('KEY TAKEAWAYS'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('PRACTICAL IMPACT ON BANKS & BRANCHES'),
+        200,
+        scrollable: find.byType(Scrollable).last,
+      );
+      expect(find.text('PRACTICAL IMPACT ON BANKS & BRANCHES'), findsOneWidget);
       await tester.scrollUntilVisible(
         find.text('WHO IT AFFECTS'),
         200,
@@ -298,6 +329,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
       await tester.pumpAndSettle();
 
+      expect(find.text('সারসংক্ষেপ'), findsOneWidget);
       expect(find.text('মূল বিষয়সমূহ'), findsOneWidget);
       await tester.scrollUntilVisible(
         find.text('প্রভাবিত পক্ষ'),
@@ -350,8 +382,373 @@ void main() {
     final sync = UserSyncRepository();
 
     expect(metrics.length, 9);
-    expect(circulars.length, 12);
-    expect(articles.length, 6);
+    expect(circulars.length, 16);
+    expect(articles.length, 7);
     expect(sync.canSync, isFalse);
+  });
+
+  testWidgets(
+    'Open PDF launches in-app PdfViewerScreen and NewsReaderScreen shows WebView toggle for sourceUrl',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const ProviderScope(child: BankingPulseApp()));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Circulars'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('BRPD Circular No. 14').first);
+      await tester.pumpAndSettle();
+
+      // Before PDF load, Document Length row is hidden completely (never a fake page count)
+      expect(find.text('Document Length'), findsNothing);
+      expect(find.textContaining('6 pages (PDF)'), findsNothing);
+
+      await tester.tap(find.text('Open PDF'));
+      await tester.pump(const Duration(milliseconds: 700));
+      await tester.pump();
+
+      expect(find.byTooltip('Reading Mode (Dark Invert)'), findsOneWidget);
+      expect(find.byTooltip('Search inside PDF'), findsOneWidget);
+      expect(find.text('22 Dec 2026'), findsWidgets);
+      expect(find.textContaining('Page 1 of'), findsNothing);
+      expect(find.text('Page 1'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(PdfViewerScreen),
+          matching: find.text('AI Summary'),
+        ),
+        findsOneWidget,
+      );
+
+      // Pop PdfViewerScreen cleanly before mounting NewsReaderScreen so SfPdfViewer disposes.
+      Navigator.of(tester.element(find.byType(PdfViewerScreen))).pop();
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pumpAndSettle();
+
+      final snippetArticle = NewsArticleModel(
+        id: 'bn_snippet_1',
+        category: NewsCategory.monetaryPolicy,
+        headline: 'বাংলাদেশ ব্যাংকের নতুন মুদ্রানীতি ঘোষণা',
+        excerpt: 'নীতি সুদহার অপরিবর্তিত রাখা হয়েছে।',
+        source: 'প্রথম আলো',
+        author: 'ডেস্ক রিপোর্ট',
+        publishedAt: DateTime(2026, 12, 24),
+        publishTimeLabel: 'Just now',
+        readTimeMinutes: 2,
+        bodyParagraphs: const ['নীতি সুদহার অপরিবর্তিত রাখা হয়েছে।'],
+        keyTakeaways: const ['রেপো রেট ১০.০০%'],
+        relatedCircularId: 'brpd_14_2026',
+        keywords: const ['Repo'],
+        sourceUrl: 'https://www.prothomalo.com/business/bank/sample',
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          child: CupertinoApp(
+            home: NewsReaderScreen(article: snippetArticle),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('In-App Reader'), findsOneWidget);
+      expect(find.text('Source WebView'), findsOneWidget);
+      expect(find.text('Read full source article in-app'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Superseded circular displays Obsolete banner linking to active replacement and News shows Refresh button',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const ProviderScope(child: BankingPulseApp()));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('News'));
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('Refresh News'), findsOneWidget);
+
+      await tester.tap(find.text('Circulars'));
+      await tester.pumpAndSettle();
+      expect(find.text('Superseded · Obsolete'), findsWidgets);
+
+      await tester.ensureVisible(find.text('BRPD Circular No. 05').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('BRPD Circular No. 05').first);
+      await tester.pumpAndSettle();
+
+      expect(find.text('OBSOLETE / SUPERSEDED CIRCULAR'), findsOneWidget);
+      expect(find.text('Replaced by BRPD Circular No. 14 (2026)'), findsOneWidget);
+      await tester.tap(find.text('Replaced by BRPD Circular No. 14 (2026)'));
+      await tester.pumpAndSettle();
+      expect(find.text('BRPD Circular No. 14'), findsWidgets);
+    },
+  );
+
+  test('NotificationPreferences matchesCircular respects toggle, departments, and keywords',
+      () {
+    final brpdCircular = MockCircularsData.circulars.firstWhere(
+      (c) => c.department == BbDepartment.brpd,
+    );
+    final feidCircular = MockCircularsData.circulars.firstWhere(
+      (c) => c.department == BbDepartment.feid,
+    );
+
+    const defaultPrefs = NotificationPreferences();
+    expect(defaultPrefs.alertsEnabled, isTrue);
+    expect(defaultPrefs.isAllDepartments, isTrue);
+    expect(defaultPrefs.matchesCircular(brpdCircular), isTrue);
+    expect(defaultPrefs.matchesCircular(feidCircular), isTrue);
+
+    const disabledPrefs = NotificationPreferences(alertsEnabled: false);
+    expect(disabledPrefs.matchesCircular(brpdCircular), isFalse);
+
+    const deptFiltered = NotificationPreferences(
+      selectedDepartments: {BbDepartment.feid},
+    );
+    expect(deptFiltered.matchesCircular(brpdCircular), isFalse);
+    expect(deptFiltered.matchesCircular(feidCircular), isTrue);
+
+    const kwFiltered = NotificationPreferences(
+      keywords: ['Single Borrower'],
+    );
+    expect(
+      kwFiltered.matchesCircular(
+        MockCircularsData.circulars
+            .firstWhere((c) => c.id == 'brpd_single_borrower_master'),
+      ),
+      isTrue,
+    );
+    expect(kwFiltered.matchesCircular(feidCircular), isFalse);
+  });
+
+  testWidgets(
+    'Circulars tab supports Master Circulars switcher, Refresh button, and Settings notification controls',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const ProviderScope(child: BankingPulseApp()));
+      await tester.pumpAndSettle();
+
+      // Dashboard Market Pulse strip renders daily movers
+      expect(find.textContaining('Call Money'), findsWidgets);
+
+      // Open Settings and inspect Circular Alerts & Watchlist
+      await tester.tap(find.byIcon(CupertinoIcons.gear_alt).first);
+      await tester.pumpAndSettle();
+
+      expect(find.text('CIRCULAR ALERTS & WATCHLIST'), findsOneWidget);
+      expect(find.text('Circular Alerts'), findsOneWidget);
+      expect(find.text('Send Test Alert'), findsOneWidget);
+
+      await tester.tap(find.byIcon(CupertinoIcons.xmark).first);
+      await tester.pumpAndSettle();
+
+      // Navigate to Circulars tab
+      await tester.tap(find.text('Circulars'));
+      await tester.pumpAndSettle();
+
+      expect(find.bySemanticsLabel('Refresh Circulars'), findsOneWidget);
+      expect(find.text('All Circulars'), findsOneWidget);
+      expect(find.text('Master Circulars'), findsOneWidget);
+
+      // Switch to Master Circulars
+      await tester.tap(find.text('Master Circulars'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('CORE MASTER GUIDELINES'), findsOneWidget);
+      expect(
+        find.text('Loan Classification & Provisioning'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Guidelines for Foreign Exchange (GFET)'),
+        findsOneWidget,
+      );
+
+      // Trigger manual Refresh in Circulars header
+      await tester.tap(find.bySemanticsLabel('Refresh Circulars'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.textContaining('Already up to date'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets(
+    'Dashboard renders AI PULSE ticker, cross-rates, and Policy & Sector segmented widgets',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const ProviderScope(child: BankingPulseApp()));
+      await tester.pumpAndSettle();
+
+      // Top AI ticker bar & Market Pulse anti-clutter widgets
+      expect(find.text('AI PULSE'), findsOneWidget);
+      expect(find.text('Market Pulse'), findsOneWidget);
+      expect(find.text('Policy & Sector'), findsOneWidget);
+      expect(find.text('EUR/BDT'), findsOneWidget);
+      expect(find.text('GBP/BDT'), findsOneWidget);
+      expect(find.text('Deadlines'), findsOneWidget);
+
+      // Switch to Policy & Sector view
+      await tester.tap(find.text('Policy & Sector'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('INTEREST RATE CORRIDOR'), findsOneWidget);
+      expect(find.text('SDF (Floor)'), findsOneWidget);
+      expect(find.text('SLF (Ceiling)'), findsOneWidget);
+      expect(find.text('MPS TARGET VS. ACTUAL'), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.text('SECTOR LIQUIDITY & ADR SNAPSHOT'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('SECTOR LIQUIDITY & ADR SNAPSHOT'), findsOneWidget);
+      expect(find.text('Excess Liquidity'), findsOneWidget);
+      expect(find.text('Advance-Deposit (ADR)'), findsOneWidget);
+    },
+  );
+
+  test('DashboardTickerService generates fallback highlights safely', () {
+    final items = DashboardTickerService.buildFallbackHighlights(
+      metrics: MockDashboardData.metrics,
+      circulars: MockCircularsData.circulars,
+      news: MockNewsData.articles,
+    );
+    expect(items.length, greaterThanOrEqualTo(6));
+    expect(items.any((t) => t.contains('10.00%')), isTrue);
+  });
+
+  testWidgets(
+    'News tab supports All/Bangla/EN switcher, category chips, and High Impact badge',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const ProviderScope(child: BankingPulseApp()));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('News'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('High Impact'), findsWidgets);
+      expect(find.text('Central Bank'), findsOneWidget);
+      expect(find.text('Forex & LC'), findsOneWidget);
+      expect(find.text('বাংলা'), findsOneWidget);
+      expect(find.text('EN'), findsOneWidget);
+
+      // Filter by Bangla news
+      await tester.tap(find.text('বাংলা'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('রেমিট্যান্স ও রিজার্ভ বৃদ্ধিতে আন্তঃব্যাংক ডলার বাজারে স্বস্তি ফিরেছে'),
+        findsOneWidget,
+      );
+
+      // Switch back to EN and filter by Forex & LC chip
+      await tester.tap(find.text('EN'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Forex & LC'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Remittance Momentum & Updated LC Margins Ease AD Branch Settlement Queues'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets('Settings Advanced / Storage section holds Offline PDF Storage',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(const ProviderScope(child: BankingPulseApp()));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(CupertinoIcons.gear_alt).first);
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.text('ADVANCED / STORAGE'),
+      300,
+      scrollable: find.byType(Scrollable).last,
+    );
+    expect(find.text('ADVANCED / STORAGE'), findsOneWidget);
+    expect(find.text('Offline PDF Storage'), findsOneWidget);
+    expect(find.text('Clear Cache'), findsOneWidget);
+  });
+
+  test('NewsRepository strips Google News escaped HTML tags and filters non-banking noise',
+      () {
+    const sampleXml = '''
+<rss version="2.0"><channel>
+  <item>
+    <title>Bangladesh Bank holds Repo Rate at 10% to tame inflation - The Daily Star</title>
+    <link>https://news.google.com/rss/articles/CBMiTest1</link>
+    <description>&lt;a href="https://news.google.com/rss/articles/CBMiTest1" target="_blank"&gt;Bangladesh Bank holds Repo Rate at 10%&lt;/a&gt;&amp;nbsp;&lt;font color="#6f6f6f"&gt;The Daily Star&lt;/font&gt;</description>
+    <source>The Daily Star</source>
+  </item>
+  <item>
+    <title>ডিসেম্বর ঘিরে নাশকতার সমাধান কোন পথে? - Sample Portal</title>
+    <link>https://news.google.com/rss/articles/CBMiTest2</link>
+    <description>&lt;a href="https://news.google.com/rss/articles/CBMiTest2"&gt;রাজনৈতিক আলোচনা&lt;/a&gt;</description>
+    <source>Sample Portal</source>
+  </item>
+</channel></rss>
+''';
+
+    final items = NewsRepository().parseRssFeedXml(
+      sampleXml,
+      sourceName: 'Google News',
+      filterKeywords: true,
+    );
+
+    expect(items.length, 1);
+    final item = items.first;
+    expect(item.headline, 'Bangladesh Bank holds Repo Rate at 10% to tame inflation');
+    expect(item.excerpt.contains('<a'), isFalse);
+    expect(item.excerpt.contains('<font'), isFalse);
+    expect(item.keyTakeaways.first.contains('<a'), isFalse);
+    expect(item.contentMarkdown!.contains('href='), isFalse);
+  });
+
+  test('OfflineCacheNotifier persists verified PDF page counts across restarts',
+      () async {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    await container.read(offlineCacheProvider.notifier).load();
+    await container
+        .read(offlineCacheProvider.notifier)
+        .recordVerifiedPageCount('brpd_14_2026', 1);
+
+    expect(
+      container
+          .read(offlineCacheProvider)
+          .verifiedPageCountFor('brpd_14_2026'),
+      1,
+    );
+
+    final reloaded = ProviderContainer();
+    addTearDown(reloaded.dispose);
+    await reloaded.read(offlineCacheProvider.notifier).load();
+    expect(
+      reloaded
+          .read(offlineCacheProvider)
+          .verifiedPageCountFor('brpd_14_2026'),
+      1,
+    );
+  });
+
+  test('OfflineCacheService encodes BB PDF spaces cleanly and all fallback circulars use bb.org.bd',
+      () {
+    expect(
+      OfflineCacheService.sanitizePdfUrl(
+        'https://www.bb.org.bd/mediaroom/circulars/brpd/BRPD Circular No 1.pdf',
+      ),
+      'https://www.bb.org.bd/mediaroom/circulars/brpd/BRPD%20Circular%20No%201.pdf',
+    );
+    expect(
+      OfflineCacheService.sanitizePdfUrl(
+        'https://www.bb.org.bd/mediaroom/circulars/brpd/BRPD%20Circular%20No%201.pdf',
+      ),
+      'https://www.bb.org.bd/mediaroom/circulars/brpd/BRPD%20Circular%20No%201.pdf',
+    );
+    expect(
+      MockCircularsData.circulars.every(
+        (c) => c.pdfUrl != null && c.pdfUrl!.startsWith('https://www.bb.org.bd/'),
+      ),
+      isTrue,
+    );
   });
 }

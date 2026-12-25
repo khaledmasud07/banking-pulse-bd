@@ -16,10 +16,12 @@ class CircularCard extends ConsumerWidget {
     super.key,
     required this.circular,
     required this.onTap,
+    this.heroTag,
   });
 
   final CircularModel circular;
   final VoidCallback onTap;
+  final String? heroTag;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -135,15 +137,32 @@ class CircularCard extends ConsumerWidget {
             const SizedBox(height: 9),
 
             // Title (2-3 lines max)
-            Text(
-              circular.title,
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              style: AppTextStyles.headline(brightness).copyWith(
-                fontSize: 15.5,
-                height: 1.3,
+            if (heroTag != null)
+              Hero(
+                tag: heroTag!,
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: Text(
+                    circular.title,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyles.headline(brightness).copyWith(
+                      fontSize: 15.5,
+                      height: 1.3,
+                    ),
+                  ),
+                ),
+              )
+            else
+              Text(
+                circular.title,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: AppTextStyles.headline(brightness).copyWith(
+                  fontSize: 15.5,
+                  height: 1.3,
+                ),
               ),
-            ),
 
             const SizedBox(height: 11),
 
@@ -203,9 +222,10 @@ class CircularCard extends ConsumerWidget {
                   ),
                 if (circular.status == CircularStatus.superseded)
                   _StatusPill(
-                    label: 'Superseded',
-                    fg: AppColors.textSecondary(brightness),
-                    bg: AppColors.neutralFill(brightness),
+                    icon: CupertinoIcons.exclamationmark_triangle_fill,
+                    label: 'Superseded · Obsolete',
+                    fg: AppColors.negative(brightness),
+                    bg: AppColors.negativeFill(brightness),
                   ),
               ],
             ),

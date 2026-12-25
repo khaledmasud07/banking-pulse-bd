@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/utils/haptics.dart';
+import '../../../../core/widgets/bouncing_tap.dart';
 import '../../../../core/widgets/ios_modal_sheet.dart';
 import '../../../circulars/models/circular_model.dart';
 import '../../providers/search_provider.dart';
@@ -87,6 +88,9 @@ class _SearchFilterSheetBodyState extends State<_SearchFilterSheetBody> {
     final bottomPadding = MediaQuery.paddingOf(context).bottom;
 
     return SingleChildScrollView(
+      physics: const BouncingScrollPhysics(
+        parent: AlwaysScrollableScrollPhysics(),
+      ),
       padding: EdgeInsets.fromLTRB(20, 14, 20, bottomPadding + 22),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -144,8 +148,10 @@ class _SearchFilterSheetBodyState extends State<_SearchFilterSheetBody> {
             children: BbDepartment.values.map((dept) {
               final selected = _draft.departments.contains(dept);
               final deptColor = dept.colorFor(brightness);
-              return GestureDetector(
+              return BouncingTap(
                 onTap: () => _toggleDepartment(dept),
+                borderRadius: BorderRadius.circular(999),
+                enableHaptic: false,
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 180),
                   padding: const EdgeInsets.symmetric(
@@ -195,8 +201,10 @@ class _SearchFilterSheetBodyState extends State<_SearchFilterSheetBody> {
                       _draft.customDateRange != null
                   ? '${formatShortDate(_draft.customDateRange!.start)} – ${formatShortDate(_draft.customDateRange!.end)}'
                   : preset.label;
-              return GestureDetector(
+              return BouncingTap(
                 onTap: () => _selectDatePreset(preset),
+                borderRadius: BorderRadius.circular(999),
+                enableHaptic: false,
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 180),
                   padding: const EdgeInsets.symmetric(
