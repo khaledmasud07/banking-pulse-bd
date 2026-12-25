@@ -338,8 +338,10 @@ def detect_circular_references(
     title: str,
     pdf_text: str = "",
     current_circular_no: str = "",
+    *,
+    allow_ai: bool = False,
 ) -> list[DetectedReference]:
-    """Detect references to older circulars using regex + optional Gemini enrichment."""
+    """Detect references to older circulars using regex (+ optional Gemini on PDF text)."""
     corpus = f"{title}\n{pdf_text[:6000]}".strip()
     if not corpus:
         return []
@@ -377,11 +379,12 @@ def detect_circular_references(
                 )
 
     if (
-        not found
+        allow_ai
+        and not found
         and GEMINI_API_KEY
         and genai is not None
         and genai_types is not None
-        and len(corpus) > 80
+        and len(pdf_text.strip()) > 120
     ):
         try:
             ai = genai.Client(api_key=GEMINI_API_KEY)
@@ -488,7 +491,6 @@ def parse_circular_listing(
                 status=infer_status(final_title),
                 is_master=infer_is_master(final_title, circular_no),
                 tags=infer_tags(final_title, department),
-                references=detect_circular_references(final_title, "", circular_no),
             )
         )
 
@@ -682,9 +684,9 @@ def sync_circulars(
             return len(pending_new)
 
         assert supabase is not None
-        # Inspect full PDF bytes only for the newest 20 circulars per run so full
-        # historical 2010-2026 metadata backfills finish in seconds without timing out.
-        pdf_inspect_budget = 20
+        # Inspect full PDF bytes only for the newest 5 circulars during bulk
+        # backfill (or 15 during normal sync) so 2010-2026 backfill finishes fast.
+        pdf_inspect_budget = 5 if is_backfill else 15
         batch_payloads: list[dict] = []
         pending_refs: list[tuple[str, list[DetectedReference]]] = []
 
@@ -729,7 +731,12 @@ def sync_circulars(
             if is_invalid_title(final_title):
                 continue
 
-            refs = detect_circular_references(final_title, pdf_text, item.circular_no)
+            refs = detect_circular_references(
+                final_title,
+                pdf_text,
+                item.circular_no,
+                allow_ai=bool(pdf_text),
+            )
             if refs:
                 pending_refs.append((item.circular_no.strip().lower(), refs))
 
