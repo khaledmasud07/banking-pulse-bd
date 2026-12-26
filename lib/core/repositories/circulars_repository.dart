@@ -5,6 +5,7 @@ import '../../features/circulars/data/mock_circulars_data.dart';
 import '../../features/circulars/models/circular_model.dart';
 import '../services/offline_cache_service.dart';
 import '../services/supabase_config.dart';
+import '../widgets/highlighted_text.dart';
 import '../widgets/ios_pagination_widgets.dart';
 
 /// Fetches Bangladesh Bank circulars, amendment timelines, and cached Gemini
@@ -153,28 +154,43 @@ class CircularsRepository {
     }
   }
 
-  /// Real-time Supabase search modeled after `bb.org.bd`'s circular search:
-  /// filters by department (`eq`), circular number (`ilike`), keyword/title
-  /// (`or(ilike)`), and issue date range (`gte`/`lte`).
-  Future<List<CircularModel>> searchCirculars({
+  /// Real-time database-wide Supabase search across all 2010–2026 circulars:
+  /// splits query into trimmed tokens (collapsing spaced acronyms like `cm sme`)
+  /// and filters `title`, `circular_no`, and `department` in Postgres via
+  /// chained `.or(...)` clauses, returning both sorted results and exact total count.
+  Future<PaginatedResult<CircularModel>> searchCircularsDetailed({
     BbDepartment? department,
-    String circularNo = '',
+    Set<BbDepartment> departments = const {},
     String keyword = '',
     DateTime? fromDate,
     DateTime? toDate,
+    bool activeOnly = false,
+    bool hasDeadline = false,
+    bool amendedOnly = false,
+    int limit = 150,
   }) async {
     final client = _client;
-    final cleanNo = circularNo.trim();
-    final cleanKw = keyword.trim();
+    final tokens = SearchQueryHelper.tokenize(keyword);
+    final normalizedPhrase = SearchQueryHelper.normalizePhrase(keyword);
 
     if (client == null) {
-      return _filterLocalCirculars(
+      final local = _filterLocalCirculars(
         MockCircularsData.circulars,
         department: department,
-        circularNo: cleanNo,
-        keyword: cleanKw,
+        departments: departments,
+        tokens: tokens,
+        normalizedPhrase: normalizedPhrase,
         fromDate: fromDate,
         toDate: toDate,
+        activeOnly: activeOnly,
+        hasDeadline: hasDeadline,
+        amendedOnly: amendedOnly,
+      );
+      return PaginatedResult<CircularModel>(
+        items: local,
+        totalCount: local.length,
+        page: 1,
+        pageSize: limit,
       );
     }
 
@@ -186,43 +202,123 @@ class CircularsRepository {
 
       if (department != null) {
         query = query.eq('department', department.code);
-      }
-      if (cleanNo.isNotEmpty) {
-        final safeNo = cleanNo.replaceAll(',', ' ');
-        query = query.ilike('circular_no', '%$safeNo%');
-      }
-      if (cleanKw.isNotEmpty) {
-        final safeKw = cleanKw.replaceAll(',', ' ');
-        query = query.or('title.ilike.%$safeKw%,circular_no.ilike.%$safeKw%');
-      }
-      if (fromDate != null) {
-        query = query.gte(
-          'issue_date',
-          _isoDate(fromDate),
-        );
-      }
-      if (toDate != null) {
-        query = query.lte(
-          'issue_date',
-          _isoDate(toDate),
+      } else if (departments.isNotEmpty) {
+        query = query.inFilter(
+          'department',
+          departments.map((d) => d.code).toList(growable: false),
         );
       }
 
-      final rows = await query.order('issue_date', ascending: false).limit(60);
-      return rows
+      for (final token in tokens) {
+        final safeTok = token.replaceAll(',', ' ').replaceAll("'", '');
+        if (safeTok.isEmpty) continue;
+        query = query.or(
+          'title.ilike.%$safeTok%,circular_no.ilike.%$safeTok%,department.ilike.%$safeTok%',
+        );
+      }
+
+      if (fromDate != null) {
+        query = query.gte('issue_date', _isoDate(fromDate));
+      }
+      if (toDate != null) {
+        query = query.lte('issue_date', _isoDate(toDate));
+      }
+      if (activeOnly) {
+        query = query.neq('status', 'superseded');
+      }
+      if (amendedOnly) {
+        query = query.inFilter('status', const ['amended', 'superseded']);
+      }
+      if (hasDeadline) {
+        query = query.not('deadline_date', 'is', null);
+      }
+
+      final res = await query
+          .order('issue_date', ascending: false)
+          .range(0, limit - 1)
+          .count(CountOption.exact);
+
+      final mapped = res.data
           .map((raw) => _mapCircularRow(Map<String, dynamic>.from(raw), const []))
           .where((c) => c.title.trim().toLowerCase() != 'download')
-          .toList(growable: false);
+          .toList(growable: true);
+
+      if (normalizedPhrase.isNotEmpty) {
+        mapped.sort((a, b) {
+          final ra = _searchRelevanceRank(a, normalizedPhrase, tokens);
+          final rb = _searchRelevanceRank(b, normalizedPhrase, tokens);
+          if (ra != rb) return ra.compareTo(rb);
+          return b.issueDate.compareTo(a.issueDate);
+        });
+      }
+
+      return PaginatedResult<CircularModel>(
+        items: mapped,
+        totalCount: res.count > 0 ? res.count : mapped.length,
+        page: 1,
+        pageSize: limit,
+      );
     } catch (_) {
-      return _filterLocalCirculars(
+      final local = _filterLocalCirculars(
         MockCircularsData.circulars,
         department: department,
-        circularNo: cleanNo,
-        keyword: cleanKw,
+        departments: departments,
+        tokens: tokens,
+        normalizedPhrase: normalizedPhrase,
         fromDate: fromDate,
         toDate: toDate,
+        activeOnly: activeOnly,
+        hasDeadline: hasDeadline,
+        amendedOnly: amendedOnly,
+      );
+      return PaginatedResult<CircularModel>(
+        items: local,
+        totalCount: local.length,
+        page: 1,
+        pageSize: limit,
       );
     }
+  }
+
+  /// Backwards-compatible convenience wrapper returning matched circulars.
+  Future<List<CircularModel>> searchCirculars({
+    BbDepartment? department,
+    String circularNo = '',
+    String keyword = '',
+    DateTime? fromDate,
+    DateTime? toDate,
+  }) async {
+    final combined = [circularNo.trim(), keyword.trim()]
+        .where((s) => s.isNotEmpty)
+        .join(' ');
+    final res = await searchCircularsDetailed(
+      department: department,
+      keyword: combined,
+      fromDate: fromDate,
+      toDate: toDate,
+    );
+    return res.items;
+  }
+
+  int _searchRelevanceRank(
+    CircularModel c,
+    String phraseLower,
+    List<String> tokens,
+  ) {
+    final noLower = c.circularNumber.toLowerCase();
+    final titleLower = c.title.toLowerCase();
+    if (noLower == phraseLower || noLower.startsWith(phraseLower)) return 0;
+    if (titleLower.startsWith(phraseLower)) return 1;
+    if (noLower.contains(phraseLower) || titleLower.contains(phraseLower)) {
+      return 2;
+    }
+    if (tokens.isNotEmpty &&
+        tokens.every(
+          (t) => noLower.contains(t.toLowerCase()) || titleLower.contains(t.toLowerCase()),
+        )) {
+      return 3;
+    }
+    return 4;
   }
 
   String _isoDate(DateTime dt) =>
@@ -233,22 +329,20 @@ class CircularsRepository {
   List<CircularModel> _filterLocalCirculars(
     List<CircularModel> source, {
     BbDepartment? department,
-    required String circularNo,
-    required String keyword,
+    Set<BbDepartment> departments = const {},
+    required List<String> tokens,
+    required String normalizedPhrase,
     DateTime? fromDate,
     DateTime? toDate,
+    bool activeOnly = false,
+    bool hasDeadline = false,
+    bool amendedOnly = false,
   }) {
-    final noLower = circularNo.toLowerCase();
-    final kwTokens = keyword
-        .toLowerCase()
-        .split(RegExp(r'\s+'))
-        .where((t) => t.isNotEmpty)
-        .toList(growable: false);
-
-    return source.where((c) {
+    final matched = source.where((c) {
       if (department != null && c.department != department) return false;
-      if (noLower.isNotEmpty &&
-          !c.circularNumber.toLowerCase().contains(noLower)) {
+      if (department == null &&
+          departments.isNotEmpty &&
+          !departments.contains(c.department)) {
         return false;
       }
       if (fromDate != null) {
@@ -259,14 +353,28 @@ class CircularsRepository {
         final end = DateTime(toDate.year, toDate.month, toDate.day, 23, 59, 59);
         if (c.issueDate.isAfter(end)) return false;
       }
-      if (kwTokens.isNotEmpty) {
-        final hay = '${c.circularNumber} ${c.title} ${c.department.code} '
+      if (activeOnly && c.status == CircularStatus.superseded) return false;
+      if (hasDeadline && !c.hasDeadline) return false;
+      if (amendedOnly && !c.isAmendedTag) return false;
+      if (tokens.isNotEmpty) {
+        final hay = '${c.circularNumber} ${c.department.code} '
+                '${c.department.fullName} ${c.title} ${c.summary} '
                 '${c.keywords.join(' ')}'
             .toLowerCase();
-        if (!kwTokens.every(hay.contains)) return false;
+        if (!tokens.every((t) => hay.contains(t.toLowerCase()))) return false;
       }
       return true;
-    }).toList(growable: false);
+    }).toList(growable: true);
+
+    matched.sort((a, b) {
+      if (normalizedPhrase.isNotEmpty) {
+        final ra = _searchRelevanceRank(a, normalizedPhrase, tokens);
+        final rb = _searchRelevanceRank(b, normalizedPhrase, tokens);
+        if (ra != rb) return ra.compareTo(rb);
+      }
+      return b.issueDate.compareTo(a.issueDate);
+    });
+    return matched;
   }
 
   /// Reads a pre-generated summary from `public.circular_ai_summaries` if

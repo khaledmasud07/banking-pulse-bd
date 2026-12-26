@@ -1,4 +1,5 @@
 import 'package:banking_pulse_bd/app.dart';
+import 'package:banking_pulse_bd/core/providers/app_settings_provider.dart';
 import 'package:banking_pulse_bd/core/providers/notification_preferences_provider.dart';
 import 'package:banking_pulse_bd/core/repositories/circulars_repository.dart';
 import 'package:banking_pulse_bd/core/repositories/dashboard_repository.dart';
@@ -6,6 +7,8 @@ import 'package:banking_pulse_bd/core/repositories/news_repository.dart';
 import 'package:banking_pulse_bd/core/repositories/user_sync_repository.dart';
 import 'package:banking_pulse_bd/core/services/dashboard_ticker_service.dart';
 import 'package:banking_pulse_bd/core/services/offline_cache_service.dart';
+import 'package:banking_pulse_bd/core/utils/webview_ad_blocker.dart';
+import 'package:banking_pulse_bd/core/widgets/highlighted_text.dart';
 import 'package:banking_pulse_bd/features/circulars/data/mock_circulars_data.dart';
 import 'package:banking_pulse_bd/features/circulars/models/circular_model.dart';
 import 'package:banking_pulse_bd/features/dashboard/data/mock_dashboard_data.dart';
@@ -156,7 +159,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('DEPARTMENT'), findsOneWidget);
-      expect(find.text('CIRCULAR NO.'), findsOneWidget);
+      expect(find.text('CIRCULAR NO.'), findsNothing);
       expect(find.text('ISSUE DATE RANGE'), findsOneWidget);
       expect(find.text('RECENT SEARCHES'), findsOneWidget);
 
@@ -825,6 +828,119 @@ void main() {
       expect(find.text('100'), findsOneWidget);
       expect(find.text('200'), findsOneWidget);
       expect(find.text('Page 1 of 1'), findsOneWidget);
+    },
+  );
+
+  test(
+    'WebViewAdBlocker blocks ad/tracker domains while allowing main article and news.google.com',
+    () {
+      const blockedSamples = [
+        'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js',
+        'https://googleads.g.doubleclick.net/pagead/ads',
+        'https://www.googleadservices.com/pagead/conversion.js',
+        'https://adservice.google.com.bd/adsid/integrator.js',
+        'https://cdn.taboola.com/libtrc/impl.js',
+        'https://widgets.outbrain.com/outbrain.js',
+        'https://ib.adnxs.com/ut/v3',
+        'https://static.criteo.net/js/ld/publishertag.js',
+        'https://ads.pubmatic.com/AdServer/js/pwt.js',
+        'https://fastlane.rubiconproject.com/a/api/fastlane.json',
+        'https://c1.popads.net/pop.js',
+        'https://jsc.mgid.com/m/g/mgid.js',
+        'https://connect.facebook.net/tr?id=12345&ev=PageView',
+        'https://analytics.google.com/g/collect',
+      ];
+
+      for (final url in blockedSamples) {
+        expect(
+          WebViewAdBlocker.shouldBlockRequest(
+            url,
+            articleHost: 'www.tbsnews.net',
+          ),
+          isTrue,
+          reason: 'Expected $url to be blocked',
+        );
+      }
+
+      expect(
+        WebViewAdBlocker.shouldBlockRequest(
+          'https://www.tbsnews.net/economy/banking/bb-policy-update-123',
+          articleHost: 'www.tbsnews.net',
+        ),
+        isFalse,
+      );
+      expect(
+        WebViewAdBlocker.shouldBlockRequest(
+          'https://news.google.com/rss/articles/CBMi...',
+          articleHost: 'www.tbsnews.net',
+        ),
+        isFalse,
+      );
+      expect(WebViewAdBlocker.cosmeticAdBlockScript, contains('.adsbygoogle'));
+      expect(
+        WebViewAdBlocker.cosmeticAdBlockScript,
+        contains('MutationObserver'),
+      );
+    },
+  );
+
+  testWidgets(
+    'Settings sheet defaults Block Ads in News WebView to ON and persists toggle',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const ProviderScope(child: BankingPulseApp()));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byIcon(CupertinoIcons.gear).first);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Block Ads in News WebView'), findsOneWidget);
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.text('Block Ads in News WebView')),
+      );
+      expect(container.read(appSettingsProvider).blockWebViewAds, isTrue);
+
+      await container
+          .read(appSettingsProvider.notifier)
+          .setWebViewAdBlocker(enabled: false);
+      await tester.pumpAndSettle();
+
+      expect(container.read(appSettingsProvider).blockWebViewAds, isFalse);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool('webview_ad_blocker_enabled_v1'), isFalse);
+    },
+  );
+
+  test(
+    'Unified search tokenizer normalizes spaced abbreviations and filters Google News placeholder icons',
+    () {
+      expect(
+        SearchQueryHelper.tokenize('master cm sme'),
+        equals(['master', 'cmsme']),
+      );
+      expect(
+        SearchQueryHelper.tokenize('  BRPD, 14 (2026)  '),
+        equals(['brpd', '14', '2026']),
+      );
+
+      expect(
+        NewsRepository.isPlaceholderImageUrl(
+          'https://lh3.googleusercontent.com/J6_coFbogxhRI9iM864NL_liGXvsQp2AupsKei7z0cNNfDvGUmWUy20nuUhkREQyrpY4bEeIBuc=w300-rw',
+        ),
+        isTrue,
+      );
+      expect(
+        NewsRepository.isPlaceholderImageUrl(
+          'https://news.google.com/images/branding/product/2x/news_96dp.png',
+        ),
+        isTrue,
+      );
+      expect(
+        NewsRepository.isPlaceholderImageUrl(
+          'https://www.tbsnews.net/sites/default/files/styles/big_2/public/images/2026/12/bb_building.jpg',
+        ),
+        isFalse,
+      );
     },
   );
 }

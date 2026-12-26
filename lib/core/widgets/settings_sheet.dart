@@ -211,6 +211,48 @@ class _SettingsSheetBodyState extends ConsumerState<_SettingsSheetBody> {
                     ],
                   ),
                 ),
+                Divider(
+                  height: 1,
+                  indent: 62,
+                  color: AppColors.border(brightness),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+                  child: Row(
+                    children: [
+                      _IconBadge(
+                        icon: CupertinoIcons.shield_lefthalf_fill,
+                        color: emerald,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Block Ads in News WebView',
+                              style: AppTextStyles.headline(brightness),
+                            ),
+                            Text(
+                              settings.blockWebViewAds
+                                  ? 'Hiding banners, trackers & popups'
+                                  : 'Disabled · showing full page scripts',
+                              style: AppTextStyles.caption(brightness),
+                            ),
+                          ],
+                        ),
+                      ),
+                      CupertinoSwitch(
+                        value: settings.blockWebViewAds,
+                        activeTrackColor: emerald,
+                        onChanged: (value) {
+                          AppHaptics.light();
+                          notifier.setWebViewAdBlocker(enabled: value);
+                        },
+                      ),
+                    ],
+                  ),
+                ),
               ],
             ),
           ),

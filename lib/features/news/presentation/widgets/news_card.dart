@@ -5,9 +5,11 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/providers/bookmarks_provider.dart';
+import '../../../../core/repositories/news_repository.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/widgets/bouncing_tap.dart';
+import '../../../../core/widgets/highlighted_text.dart';
 import '../../../../core/widgets/ios_pagination_widgets.dart';
 import '../../../../core/widgets/ios_toast.dart';
 import '../../models/news_article_model.dart';
@@ -21,12 +23,14 @@ class NewsCard extends ConsumerWidget {
     required this.onTap,
     this.featured = false,
     this.heroTag,
+    this.highlightTerms = const [],
   });
 
   final NewsArticleModel article;
   final VoidCallback onTap;
   final bool featured;
   final String? heroTag;
+  final List<String> highlightTerms;
 
   TextStyle _adaptiveTitleStyle(
     BuildContext context, {
@@ -59,7 +63,7 @@ class NewsCard extends ConsumerWidget {
     final isDark = brightness == Brightness.dark;
     final catColor = article.category.colorFor(brightness);
     final hasImage =
-        article.imageUrl != null && article.imageUrl!.startsWith('http');
+        !NewsRepository.isPlaceholderImageUrl(article.imageUrl);
     final isSaved = ref.watch(
       bookmarksProvider.select((s) => s.isArticleSaved(article.id)),
     );
@@ -152,8 +156,9 @@ class NewsCard extends ConsumerWidget {
                   tag: heroTag!,
                   child: Material(
                     type: MaterialType.transparency,
-                    child: Text(
-                      article.headline,
+                    child: HighlightedText(
+                      text: article.headline,
+                      highlightTerms: highlightTerms,
                       style: _adaptiveTitleStyle(
                         context,
                         fontSize: 19,
@@ -164,8 +169,9 @@ class NewsCard extends ConsumerWidget {
                   ),
                 )
               else
-                Text(
-                  article.headline,
+                HighlightedText(
+                  text: article.headline,
+                  highlightTerms: highlightTerms,
                   style: _adaptiveTitleStyle(
                     context,
                     fontSize: 19,
@@ -174,8 +180,9 @@ class NewsCard extends ConsumerWidget {
                   ),
                 ),
               const SizedBox(height: 8),
-              Text(
-                article.excerpt,
+              HighlightedText(
+                text: article.excerpt,
+                highlightTerms: highlightTerms,
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,
                 style: AppTextStyles.callout(brightness).copyWith(
@@ -292,8 +299,9 @@ class NewsCard extends ConsumerWidget {
                           tag: heroTag!,
                           child: Material(
                             type: MaterialType.transparency,
-                            child: Text(
-                              article.headline,
+                            child: HighlightedText(
+                              text: article.headline,
+                              highlightTerms: highlightTerms,
                               maxLines: 3,
                               overflow: TextOverflow.ellipsis,
                               style: _adaptiveTitleStyle(
@@ -306,8 +314,9 @@ class NewsCard extends ConsumerWidget {
                           ),
                         )
                       else
-                        Text(
-                          article.headline,
+                        HighlightedText(
+                          text: article.headline,
+                          highlightTerms: highlightTerms,
                           maxLines: 3,
                           overflow: TextOverflow.ellipsis,
                           style: _adaptiveTitleStyle(
@@ -318,8 +327,9 @@ class NewsCard extends ConsumerWidget {
                           ),
                         ),
                       const SizedBox(height: 6),
-                      Text(
-                        article.excerpt,
+                      HighlightedText(
+                        text: article.excerpt,
+                        highlightTerms: highlightTerms,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: AppTextStyles.callout(brightness).copyWith(
@@ -344,8 +354,9 @@ class NewsCard extends ConsumerWidget {
             Row(
               children: [
                 Expanded(
-                  child: Text(
-                    '${article.source} · ${article.publishTimeLabel}',
+                  child: HighlightedText(
+                    text: '${article.source} · ${article.publishTimeLabel}',
+                    highlightTerms: highlightTerms,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTextStyles.caption(brightness).copyWith(

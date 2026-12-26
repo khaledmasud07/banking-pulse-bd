@@ -9,6 +9,7 @@ import '../../../core/theme/app_text_styles.dart';
 import '../../../core/utils/haptics.dart';
 import '../../../core/widgets/bouncing_tap.dart';
 import '../../../core/widgets/glass_container.dart';
+import '../../../core/widgets/highlighted_text.dart';
 import '../../../core/widgets/ios_modal_sheet.dart';
 import '../../../core/widgets/ios_screen_header.dart';
 import '../../circulars/models/circular_model.dart';
@@ -33,30 +34,21 @@ class SearchScreen extends ConsumerStatefulWidget {
 
 class _SearchScreenState extends ConsumerState<SearchScreen> {
   final TextEditingController _keywordController = TextEditingController();
-  final TextEditingController _circularNoController = TextEditingController();
   Timer? _debounce;
+  bool _filtersExpanded = true;
 
   @override
   void dispose() {
     _debounce?.cancel();
     _keywordController.dispose();
-    _circularNoController.dispose();
     super.dispose();
   }
 
   void _onKeywordChanged(String value) {
     _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 260), () {
+    _debounce = Timer(const Duration(milliseconds: 300), () {
       if (!mounted) return;
       ref.read(searchProvider.notifier).setQuery(value);
-    });
-  }
-
-  void _onCircularNoChanged(String value) {
-    _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 260), () {
-      if (!mounted) return;
-      ref.read(searchProvider.notifier).setCircularNoQuery(value);
     });
   }
 
@@ -81,7 +73,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     AppHaptics.selection();
     _debounce?.cancel();
     _keywordController.clear();
-    _circularNoController.clear();
     ref.read(searchProvider.notifier).resetAllCriteria();
   }
 
@@ -133,7 +124,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 child: CupertinoDatePicker(
                   mode: CupertinoDatePickerMode.date,
                   initialDateTime: temp,
-                  minimumDate: DateTime(2015, 1, 1),
+                  minimumDate: DateTime(2010, 1, 1),
                   maximumDate: DateTime(2028, 12, 31),
                   onDateTimeChanged: (dt) => temp = dt,
                 ),
@@ -173,6 +164,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final accent = AppColors.accent(brightness);
     final bottomSpace = MediaQuery.paddingOf(context).bottom + 104;
     final deptChoices = <BbDepartment?>[null, ...BbDepartment.values];
+    final highlightTerms = SearchQueryHelper.tokenize(searchState.query);
 
     return ColoredBox(
       color: AppColors.background(brightness),
@@ -213,7 +205,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                       shadows: const [],
                       child: CupertinoSearchTextField(
                         controller: _keywordController,
-                        placeholder: 'Keyword or title (e.g. Loan, LC, NPL)',
+                        placeholder:
+                            'Search title, circular no., topic (e.g. CMSME, Master, BRPD 14)',
                         padding: const EdgeInsets.symmetric(
                           horizontal: 10,
                           vertical: 11,
@@ -286,11 +279,31 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   children: [
                     Row(
                       children: [
-                        Text(
-                          'DEPARTMENT',
-                          style: AppTextStyles.categoryTag(brightness),
+                        Expanded(
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () {
+                              AppHaptics.light();
+                              setState(() => _filtersExpanded = !_filtersExpanded);
+                            },
+                            child: Row(
+                              children: [
+                                Text(
+                                  'DEPARTMENT',
+                                  style: AppTextStyles.categoryTag(brightness),
+                                ),
+                                const SizedBox(width: 6),
+                                Icon(
+                                  _filtersExpanded
+                                      ? CupertinoIcons.chevron_up
+                                      : CupertinoIcons.chevron_down,
+                                  size: 12,
+                                  color: AppColors.textTertiary(brightness),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
-                        const Spacer(),
                         if (searchState.hasDirectCriteria)
                           GestureDetector(
                             onTap: _resetAll,
@@ -304,123 +317,121 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                           ),
                       ],
                     ),
-                    const SizedBox(height: 8),
-                    SizedBox(
-                      height: 34,
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        physics: const BouncingScrollPhysics(),
-                        itemCount: deptChoices.length,
-                        separatorBuilder: (_, _) => const SizedBox(width: 6),
-                        itemBuilder: (context, i) {
-                          final dept = deptChoices[i];
-                          final selected = searchState.selectedDepartment == dept;
-                          final chipColor = dept?.colorFor(brightness) ?? accent;
-                          return BouncingTap(
-                            onTap: () {
-                              ref
-                                  .read(searchProvider.notifier)
-                                  .setDepartment(dept);
-                            },
-                            borderRadius: BorderRadius.circular(999),
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 180),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 6,
-                              ),
-                              decoration: BoxDecoration(
-                                color: selected
-                                    ? chipColor
-                                    : AppColors.neutralFill(brightness),
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                              alignment: Alignment.center,
-                              child: Text(
-                                dept?.code ?? 'All',
-                                style: AppTextStyles.caption(brightness)
-                                    .copyWith(
-                                  fontWeight: FontWeight.w700,
-                                  color: selected
-                                      ? Colors.white
-                                      : AppColors.textPrimary(brightness),
+                    AnimatedSize(
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOutCubic,
+                      child: !_filtersExpanded
+                          ? const SizedBox.shrink()
+                          : Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const SizedBox(height: 8),
+                                SizedBox(
+                                  height: 34,
+                                  child: ListView.separated(
+                                    scrollDirection: Axis.horizontal,
+                                    physics: const BouncingScrollPhysics(),
+                                    itemCount: deptChoices.length,
+                                    separatorBuilder: (_, _) =>
+                                        const SizedBox(width: 6),
+                                    itemBuilder: (context, i) {
+                                      final dept = deptChoices[i];
+                                      final selected =
+                                          searchState.selectedDepartment == dept;
+                                      final chipColor =
+                                          dept?.colorFor(brightness) ?? accent;
+                                      return BouncingTap(
+                                        onTap: () {
+                                          ref
+                                              .read(searchProvider.notifier)
+                                              .setDepartment(dept);
+                                        },
+                                        borderRadius:
+                                            BorderRadius.circular(999),
+                                        child: AnimatedContainer(
+                                          duration:
+                                              const Duration(milliseconds: 180),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                            vertical: 6,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: selected
+                                                ? chipColor
+                                                : AppColors.neutralFill(
+                                                    brightness,
+                                                  ),
+                                            borderRadius:
+                                                BorderRadius.circular(999),
+                                          ),
+                                          alignment: Alignment.center,
+                                          child: Text(
+                                            dept?.code ?? 'All',
+                                            style: AppTextStyles.caption(
+                                                    brightness)
+                                                .copyWith(
+                                              fontWeight: FontWeight.w700,
+                                              color: selected
+                                                  ? Colors.white
+                                                  : AppColors.textPrimary(
+                                                      brightness,
+                                                    ),
+                                            ),
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  ),
                                 ),
-                              ),
+                                const SizedBox(height: 12),
+
+                                // Date Range: From Date & To Date pickers
+                                Text(
+                                  'ISSUE DATE RANGE',
+                                  style: AppTextStyles.categoryTag(brightness),
+                                ),
+                                const SizedBox(height: 6),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: _DateFieldButton(
+                                        label: 'From Date',
+                                        value: searchState.fromDate != null
+                                            ? formatShortDate(
+                                                searchState.fromDate!,
+                                              )
+                                            : null,
+                                        onTap: () => _pickDate(isFrom: true),
+                                        onClear: () {
+                                          AppHaptics.selection();
+                                          ref
+                                              .read(searchProvider.notifier)
+                                              .setFromDate(null);
+                                        },
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: _DateFieldButton(
+                                        label: 'To Date',
+                                        value: searchState.toDate != null
+                                            ? formatShortDate(
+                                                searchState.toDate!,
+                                              )
+                                            : null,
+                                        onTap: () => _pickDate(isFrom: false),
+                                        onClear: () {
+                                          AppHaptics.selection();
+                                          ref
+                                              .read(searchProvider.notifier)
+                                              .setToDate(null);
+                                        },
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
                             ),
-                          );
-                        },
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-
-                    // Circular No. input
-                    Text(
-                      'CIRCULAR NO.',
-                      style: AppTextStyles.categoryTag(brightness),
-                    ),
-                    const SizedBox(height: 6),
-                    CupertinoTextField(
-                      controller: _circularNoController,
-                      placeholder: 'e.g. 14, BRPD 43, Letter No. 22',
-                      clearButtonMode: OverlayVisibilityMode.editing,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 9,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.secondaryCard(brightness),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: AppColors.border(brightness),
-                        ),
-                      ),
-                      style: AppTextStyles.body(brightness).copyWith(
-                        fontSize: 14,
-                      ),
-                      onChanged: _onCircularNoChanged,
-                    ),
-                    const SizedBox(height: 12),
-
-                    // Date Range: From Date & To Date pickers
-                    Text(
-                      'ISSUE DATE RANGE',
-                      style: AppTextStyles.categoryTag(brightness),
-                    ),
-                    const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _DateFieldButton(
-                            label: 'From Date',
-                            value: searchState.fromDate != null
-                                ? formatShortDate(searchState.fromDate!)
-                                : null,
-                            onTap: () => _pickDate(isFrom: true),
-                            onClear: () {
-                              AppHaptics.selection();
-                              ref
-                                  .read(searchProvider.notifier)
-                                  .setFromDate(null);
-                            },
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: _DateFieldButton(
-                            label: 'To Date',
-                            value: searchState.toDate != null
-                                ? formatShortDate(searchState.toDate!)
-                                : null,
-                            onTap: () => _pickDate(isFrom: false),
-                            onClear: () {
-                              AppHaptics.selection();
-                              ref
-                                  .read(searchProvider.notifier)
-                                  .setToDate(null);
-                            },
-                          ),
-                        ),
-                      ],
                     ),
                   ],
                 ),
@@ -621,6 +632,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                         CircularCard(
                           circular: results.circulars[i],
                           heroTag: 'circ_search_${results.circulars[i].id}',
+                          highlightTerms: highlightTerms,
                           onTap: () => pushCircularDetail(
                             context,
                             results.circulars[i],
@@ -636,7 +648,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                           Padding(
                             padding: const EdgeInsets.only(top: 4, bottom: 8),
                             child: Text(
-                              'News (${results.articles.length})',
+                              'News (${results.articleTotal})',
                               style:
                                   AppTextStyles.subheadline(brightness).copyWith(
                                 fontWeight: FontWeight.w700,
@@ -648,6 +660,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                           NewsCard(
                             article: results.articles[i],
                             heroTag: 'news_search_${results.articles[i].id}',
+                            highlightTerms: highlightTerms,
                             onTap: () => pushNewsReader(
                               context,
                               results.articles[i],

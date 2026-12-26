@@ -89,7 +89,7 @@ CREATE TABLE public.news_articles (
   published_at TIMESTAMPTZ NOT NULL,
   read_time_minutes INTEGER DEFAULT 3,
   language TEXT NOT NULL DEFAULT 'en' CHECK (language IN ('en', 'bn')),
-  source_url TEXT,                           -- Resolved original publisher URL (for backup in-app WebView)
+  source_url TEXT UNIQUE,                    -- Resolved original publisher URL (for backup in-app WebView)
   image_url TEXT,                            -- Lead og:image cover thumbnail URL
   is_featured BOOLEAN NOT NULL DEFAULT false,
   key_takeaways JSONB NOT NULL DEFAULT '[]'::jsonb, -- Optional 2-bullet Banker's Takeaway

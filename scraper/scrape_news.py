@@ -83,38 +83,45 @@ class NewsSource:
 SOURCES: tuple[NewsSource, ...] = (
     NewsSource(
         name="Google News BB & Policy (EN)",
-        url="https://news.google.com/rss/search?q=%22Bangladesh+Bank%22+OR+%22BRPD%22+OR+%22policy+rate%22+OR+%22treasury%22+Bangladesh&hl=en-BD&gl=BD&ceid=BD:en",
+        url="https://news.google.com/rss/search?q=(%22Bangladesh+Bank%22+OR+%22BRPD%22+OR+%22policy+rate%22+OR+%22treasury%22)+Bangladesh+when:30d&hl=en-BD&gl=BD&ceid=BD:en",
         kind="rss",
         filter_keywords=True,
-        max_items=8,
+        max_items=15,
     ),
     NewsSource(
         name="Google News Banks, NPL & Islamic (EN)",
-        url="https://news.google.com/rss/search?q=%22commercial+bank%22+OR+%22NPL%22+OR+%22liquidity%22+OR+%22Islamic+bank%22+OR+%22remittance%22+Bangladesh&hl=en-BD&gl=BD&ceid=BD:en",
+        url="https://news.google.com/rss/search?q=(%22commercial+bank%22+OR+%22NPL%22+OR+%22liquidity%22+OR+%22Islamic+bank%22+OR+%22remittance%22)+Bangladesh+when:30d&hl=en-BD&gl=BD&ceid=BD:en",
         kind="rss",
         filter_keywords=True,
-        max_items=8,
+        max_items=15,
+    ),
+    NewsSource(
+        name="Google News Forex, LC & CMSME (EN)",
+        url="https://news.google.com/rss/search?q=(%22forex+reserve%22+OR+%22letter+of+credit%22+OR+%22CMSME%22+OR+%22SME+loan%22+OR+%22BanglaQR%22)+Bangladesh+when:30d&hl=en-BD&gl=BD&ceid=BD:en",
+        kind="rss",
+        filter_keywords=True,
+        max_items=12,
     ),
     NewsSource(
         name="Google News BD Banking (বাংলা)",
-        url="https://news.google.com/rss/search?q=%22%E0%A6%AC%E0%A6%BE%E0%A6%82%E0%A6%B2%E0%A6%BE%E0%A6%A6%E0%A7%87%E0%A6%B6+%E0%A6%AC%E0%A7%8D%E0%A6%AF%E0%A6%BE%E0%A6%82%E0%A6%95%22+OR+%22%E0%A6%96%E0%A7%87%E0%A6%B2%E0%A6%BE%E0%A6%AA%E0%A6%BF+%E0%A6%8B%E0%A6%A3%22+OR+%22%E0%A6%AE%E0%A7%81%E0%A6%A6%E0%A7%8D%E0%A6%B0%E0%A6%BE%E0%A6%A8%E0%A7%80%E0%A6%A4%E0%A6%BF%22+OR+%22%E0%A6%B0%E0%A6%BF%E0%A6%9C%E0%A6%BE%E0%A6%B0%E0%A7%8D%E0%A6%AD%22&hl=bn&gl=BD&ceid=BD:bn",
+        url="https://news.google.com/rss/search?q=(%22%E0%A6%AC%E0%A6%BE%E0%A6%82%E0%A6%B2%E0%A6%BE%E0%A6%A6%E0%A7%87%E0%A6%B6+%E0%A6%AC%E0%A7%8D%E0%A6%AF%E0%A6%BE%E0%A6%82%E0%A6%95%22+OR+%22%E0%A6%96%E0%A7%87%E0%A6%B2%E0%A6%BE%E0%A6%AA%E0%A6%BF+%E0%A6%8B%E0%A6%A3%22+OR+%22%E0%A6%AE%E0%A7%81%E0%A6%A6%E0%A7%8D%E0%A6%B0%E0%A6%BE%E0%A6%A8%E0%A7%80%E0%A6%A4%E0%A6%BF%22+OR+%22%E0%A6%B0%E0%A6%BF%E0%A6%9C%E0%A6%BE%E0%A6%B0%E0%A7%8D%E0%A6%AD%22)+when:30d&hl=bn&gl=BD&ceid=BD:bn",
         kind="rss",
         filter_keywords=True,
-        max_items=8,
+        max_items=15,
     ),
     NewsSource(
         name="Google News Commercial & MFS (বাংলা)",
-        url="https://news.google.com/rss/search?q=%22%E0%A6%AC%E0%A6%BE%E0%A6%A3%E0%A6%BF%E0%A6%9C%E0%A7%8D%E0%A6%AF%E0%A6%BF%E0%A6%95+%E0%A6%AC%E0%A7%8D%E0%A6%AF%E0%A6%BE%E0%A6%82%E0%A6%95%22+OR+%22%E0%A6%87%E0%A6%B8%E0%A6%B2%E0%A6%BE%E0%A6%AE%E0%A7%80+%E0%A6%AC%E0%A7%8D%E0%A6%AF%E0%A6%BE%E0%A6%82%E0%A6%95%22+OR+%22%E0%A6%A4%E0%A6%BE%E0%A6%B0%E0%A6%B2%E0%A7%8D%E0%A6%AF%22+OR+%22%E0%A6%B0%E0%A7%87%E0%A6%AE%E0%A6%BF%E0%A6%9F%E0%A7%8D%E0%A6%AF%E0%A6%BE%E0%A6%A8%E0%A7%8D%E0%A6%B8%22&hl=bn&gl=BD&ceid=BD:bn",
+        url="https://news.google.com/rss/search?q=(%22%E0%A6%AC%E0%A6%BE%E0%A6%A3%E0%A6%BF%E0%A6%9C%E0%A7%8D%E0%A6%AF%E0%A6%BF%E0%A6%95+%E0%A6%AC%E0%A7%8D%E0%A6%AF%E0%A6%BE%E0%A6%82%E0%A6%95%22+OR+%22%E0%A6%87%E0%A6%B8%E0%A6%B2%E0%A6%BE%E0%A6%AE%E0%A7%80+%E0%A6%AC%E0%A7%8D%E0%A6%AF%E0%A6%BE%E0%A6%82%E0%A6%95%22+OR+%22%E0%A6%A4%E0%A6%BE%E0%A6%B0%E0%A6%B2%E0%A7%8D%E0%A6%AF%22+OR+%22%E0%A6%B0%E0%A7%87%E0%A6%AE%E0%A6%BF%E0%A6%9F%E0%A7%8D%E0%A6%AF%E0%A6%BE%E0%A6%A8%E0%A7%8D%E0%A6%B8%22)+when:30d&hl=bn&gl=BD&ceid=BD:bn",
         kind="rss",
         filter_keywords=True,
-        max_items=8,
+        max_items=15,
     ),
     NewsSource(
         name="The Business Standard",
         url="https://www.tbsnews.net/economy/banking/rss.xml",
         kind="rss",
         filter_keywords=False,
-        max_items=8,
+        max_items=15,
         fallback_html_url="https://www.tbsnews.net/economy/banking",
     ),
     NewsSource(
@@ -122,7 +129,7 @@ SOURCES: tuple[NewsSource, ...] = (
         url="https://www.thedailystar.net/business/rss.xml",
         kind="rss",
         filter_keywords=True,
-        max_items=6,
+        max_items=12,
         fallback_html_url="https://www.thedailystar.net/business/economy",
     ),
     NewsSource(
@@ -130,43 +137,51 @@ SOURCES: tuple[NewsSource, ...] = (
         url="https://thefinancialexpress.com.bd/economy",
         kind="html",
         filter_keywords=False,
-        max_items=8,
+        max_items=12,
     ),
     NewsSource(
         name="প্রথম আলো",
         url="https://www.prothomalo.com/feed/",
         kind="rss",
         filter_keywords=True,
-        max_items=8,
+        max_items=12,
+        fallback_html_url="https://www.prothomalo.com/business",
     ),
     NewsSource(
         name="বণিক বার্তা",
         url="https://bonikbarta.com/bangladesh",
         kind="html",
         filter_keywords=True,
-        max_items=6,
+        max_items=10,
     ),
     NewsSource(
         name="সমকাল",
         url="https://samakal.com/economics",
         kind="html",
         filter_keywords=False,
-        max_items=6,
+        max_items=10,
     ),
     NewsSource(
         name="শেয়ার বিজ",
         url="https://sharebiz.net/feed/",
         kind="rss",
         filter_keywords=True,
-        max_items=6,
+        max_items=10,
         fallback_html_url="https://sharebiz.net/",
+    ),
+    NewsSource(
+        name="বাংলানিউজ২৪ অর্থনীতি",
+        url="https://www.banglanews24.com/category/%E0%A6%85%E0%A6%B0%E0%A7%8D%E0%A6%A5%E0%A6%A8%E0%A7%80%E0%A6%A4%E0%A6%BF/4",
+        kind="html",
+        filter_keywords=True,
+        max_items=10,
     ),
     NewsSource(
         name="IMF / World Bank BD",
         url="https://www.imf.org/en/News/RSS?language=eng&country=BGD",
         kind="rss",
         filter_keywords=False,
-        max_items=4,
+        max_items=6,
     ),
 )
 
@@ -421,6 +436,23 @@ def _follow_direct(client: httpx.Client, url: str) -> tuple[str, str | None]:
         return url, None
 
 
+def _is_placeholder_logo_url(url: str | None) -> bool:
+    if not url:
+        return True
+    lower = url.strip().lower()
+    if not lower.startswith("http"):
+        return True
+    return any(
+        bad in lower
+        for bad in (
+            "lh3.googleusercontent.com",
+            "news.google.com",
+            "gstatic.com",
+            "/favicon",
+        )
+    ) or lower.endswith(".svg")
+
+
 def _extract_cover_image(soup: BeautifulSoup, base_url: str) -> str | None:
     for prop in (
         ("property", "og:image"),
@@ -430,7 +462,7 @@ def _extract_cover_image(soup: BeautifulSoup, base_url: str) -> str | None:
         tag = soup.find("meta", attrs={prop[0]: prop[1]})
         if tag and tag.get("content"):
             cand = urljoin(base_url, str(tag["content"]).strip())
-            if cand.startswith("http") and not cand.endswith(".svg"):
+            if cand.startswith("http") and not _is_placeholder_logo_url(cand):
                 return cand
     return None
 
@@ -654,17 +686,48 @@ def fetch_html_source(client: httpx.Client, source: NewsSource) -> list[ScrapedA
         return []
 
 
-def sync_news(*, limit: int = 30, dry_run: bool = False) -> int:
+def _load_existing_news_index(supabase) -> tuple[list[str], set[str]]:
+    """Paginate through all archived news rows so duplicates are never re-inserted
+    and older archive articles are preserved indefinitely."""
+    existing_norms: list[str] = []
+    existing_urls: set[str] = set()
+    page_size = 500
+    offset = 0
+    while True:
+        rows = (
+            supabase.table("news_articles")
+            .select("title,source_url")
+            .range(offset, offset + page_size - 1)
+            .execute()
+            .data
+            or []
+        )
+        for r in rows:
+            if r.get("title"):
+                existing_norms.append(_normalize_key(str(r["title"])))
+            if r.get("source_url"):
+                existing_urls.add(str(r["source_url"]).strip())
+        if len(rows) < page_size:
+            break
+        offset += page_size
+    return existing_norms, existing_urls
+
+
+def sync_news(*, limit: int = 80, dry_run: bool = False) -> int:
     supabase = None if dry_run else get_supabase_client()
     existing_norms: list[str] = []
+    existing_urls: set[str] = set()
     if supabase is not None:
-        rows = supabase.table("news_articles").select("title").execute().data or []
-        existing_norms = [_normalize_key(r["title"]) for r in rows if r.get("title")]
-    logger.info("Loaded %d existing news titles from Supabase.", len(existing_norms))
+        existing_norms, existing_urls = _load_existing_news_index(supabase)
+    logger.info(
+        "Loaded %d existing news titles (%d URLs) from Supabase archive.",
+        len(existing_norms),
+        len(existing_urls),
+    )
 
     candidates: list[ScrapedArticle] = []
     seen_norms = list(existing_norms)
-    seen_urls: set[str] = set()
+    seen_urls: set[str] = set(existing_urls)
 
     with get_http_client() as client:
         for source in SOURCES:
@@ -710,6 +773,7 @@ def sync_news(*, limit: int = 30, dry_run: bool = False) -> int:
             continue
 
         assert supabase is not None
+        safe_image = None if _is_placeholder_logo_url(article.image_url) else article.image_url
         rich_payload = {
             "title": article.title,
             "category": article.category,
@@ -718,13 +782,16 @@ def sync_news(*, limit: int = 30, dry_run: bool = False) -> int:
             "read_time_minutes": article.read_time_minutes,
             "language": article.language,
             "source_url": article.url,
-            "image_url": article.image_url,
+            "image_url": safe_image,
             "is_featured": article.is_featured,
             "key_takeaways": article.key_takeaways,
             "content_markdown": article.content_markdown,
         }
         try:
-            supabase.table("news_articles").insert(rich_payload).execute()
+            supabase.table("news_articles").upsert(
+                rich_payload,
+                on_conflict="source_url",
+            ).execute()
             inserted += 1
             logger.info("Saved [%s] %s", article.source_name, article.title[:70])
         except Exception as exc:
@@ -735,33 +802,35 @@ def sync_news(*, limit: int = 30, dry_run: bool = False) -> int:
                     f"{article.content_markdown}\n\n"
                     f"Source: {article.source_name}\nOriginal link: {article.url}"
                 )
-                supabase.table("news_articles").insert(
+                supabase.table("news_articles").upsert(
                     {
                         "title": article.title,
                         "category": article.category,
                         "source_name": article.source_name,
                         "published_at": article.published_at.isoformat(),
                         "read_time_minutes": article.read_time_minutes,
+                        "source_url": article.url,
                         "content_markdown": minimal_md,
-                    }
+                    },
+                    on_conflict="source_url",
                 ).execute()
                 inserted += 1
             except Exception as exc2:
-                logger.error("Failed inserting news '%s': %s", article.title[:50], exc2)
+                logger.error("Failed upserting news '%s': %s", article.title[:50], exc2)
 
-    logger.info("News sync finished. New articles saved: %d", inserted)
+    logger.info("News archive sync finished. Upserted articles: %d", inserted)
     return inserted
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Scrape live Bangla & English banking news into Supabase."
+        description="Scrape live Bangla & English banking news archive into Supabase."
     )
     parser.add_argument(
         "--limit",
         type=int,
-        default=30,
-        help="Maximum fresh articles to insert per run.",
+        default=80,
+        help="Maximum fresh articles to upsert per run (default: 80).",
     )
     parser.add_argument(
         "--dry-run",

@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../features/news/data/mock_news_data.dart';
 import '../../features/news/models/news_article_model.dart';
 import '../services/supabase_config.dart';
+import '../widgets/highlighted_text.dart';
 import '../widgets/ios_pagination_widgets.dart';
 
 class _RssFeedSpec {
@@ -246,6 +247,7 @@ class NewsRepository {
     final cleanMd = a.contentMarkdown != null
         ? sanitizeHtmlToPlainText(a.contentMarkdown!)
         : null;
+    final cleanImage = sanitizeImageUrl(a.imageUrl);
 
     return NewsArticleModel(
       id: a.id,
@@ -263,12 +265,29 @@ class NewsRepository {
       keywords: a.keywords,
       contentMarkdown: cleanMd,
       sourceUrl: a.sourceUrl,
-      imageUrl: a.imageUrl,
+      imageUrl: cleanImage,
       language: a.language,
       rawCategoryLabel: a.rawCategoryLabel,
       isFeatured: a.isFeatured,
     );
   }
+
+  /// Ignores generic Google News placeholder `G` icons and broken URLs.
+  static bool isPlaceholderImageUrl(String? url) {
+    final trimmed = url?.trim();
+    if (trimmed == null || trimmed.isEmpty || !trimmed.startsWith('http')) {
+      return true;
+    }
+    final lower = trimmed.toLowerCase();
+    return lower.contains('lh3.googleusercontent.com') ||
+        lower.contains('news.google.com') ||
+        lower.contains('gstatic.com') ||
+        lower.endsWith('.svg') ||
+        lower.contains('/favicon');
+  }
+
+  static String? sanitizeImageUrl(String? url) =>
+      isPlaceholderImageUrl(url) ? null : url!.trim();
 
   /// Fetches a paginated slice of news articles directly via Supabase `.range(from, to)`
   /// with `CountOption.exact`, falling back to offline cached / mock slices.
@@ -321,8 +340,14 @@ class NewsRepository {
 
       final q = searchQuery.trim();
       if (q.isNotEmpty) {
-        final safeQ = q.replaceAll(',', ' ');
-        query = query.ilike('title', '%$safeQ%');
+        final tokens = SearchQueryHelper.tokenize(q);
+        for (final token in tokens) {
+          final safeTok = token.replaceAll(',', ' ').replaceAll("'", '');
+          if (safeTok.isEmpty) continue;
+          query = query.or(
+            'title.ilike.%$safeTok%,content_markdown.ilike.%$safeTok%,source_name.ilike.%$safeTok%',
+          );
+        }
       }
 
       final res = await query
@@ -332,9 +357,6 @@ class NewsRepository {
 
       final mapped = res.data
           .map((r) => _mapArticleRow(Map<String, dynamic>.from(r)))
-          .where(
-            (a) => isStrictlyBankingRelevant('${a.headline} ${a.excerpt}'),
-          )
           .map(_sanitizeArticle)
           .toList(growable: false);
 
@@ -405,6 +427,120 @@ class NewsRepository {
       totalCount: total,
       page: page,
       pageSize: pageSize,
+    );
+  }
+
+  /// Live server-side Supabase search across all archived `news_articles`
+  /// (`title`, `content_markdown`, `source_name`) ordered by `published_at`.
+  Future<PaginatedResult<NewsArticleModel>> searchArticles({
+    String query = '',
+    DateTime? fromDate,
+    DateTime? toDate,
+    int limit = 100,
+  }) async {
+    final client = _client;
+    final tokens = SearchQueryHelper.tokenize(query);
+
+    if (client == null) {
+      return _localSearchArticles(
+        tokens: tokens,
+        fromDate: fromDate,
+        toDate: toDate,
+        limit: limit,
+      );
+    }
+
+    try {
+      var q = client.from('news_articles').select();
+      for (final token in tokens) {
+        final safeTok = token.replaceAll(',', ' ').replaceAll("'", '');
+        if (safeTok.isEmpty) continue;
+        q = q.or(
+          'title.ilike.%$safeTok%,content_markdown.ilike.%$safeTok%,source_name.ilike.%$safeTok%',
+        );
+      }
+
+      if (fromDate != null) {
+        final start = DateTime(fromDate.year, fromDate.month, fromDate.day);
+        q = q.gte('published_at', start.toUtc().toIso8601String());
+      }
+      if (toDate != null) {
+        final end = DateTime(
+          toDate.year,
+          toDate.month,
+          toDate.day,
+          23,
+          59,
+          59,
+        );
+        q = q.lte('published_at', end.toUtc().toIso8601String());
+      }
+
+      final res = await q
+          .order('published_at', ascending: false)
+          .range(0, limit - 1)
+          .count(CountOption.exact);
+
+      final mapped = res.data
+          .map((r) => _mapArticleRow(Map<String, dynamic>.from(r)))
+          .map(_sanitizeArticle)
+          .toList(growable: false);
+
+      return PaginatedResult<NewsArticleModel>(
+        items: mapped,
+        totalCount: res.count > 0 ? res.count : mapped.length,
+        page: 1,
+        pageSize: limit,
+      );
+    } catch (_) {
+      return _localSearchArticles(
+        tokens: tokens,
+        fromDate: fromDate,
+        toDate: toDate,
+        limit: limit,
+      );
+    }
+  }
+
+  Future<PaginatedResult<NewsArticleModel>> _localSearchArticles({
+    required List<String> tokens,
+    DateTime? fromDate,
+    DateTime? toDate,
+    required int limit,
+  }) async {
+    final cached = await readCachedArticles();
+    final source = cached.isNotEmpty ? cached : MockNewsData.articles;
+    final filtered = source.where((a) {
+      if (fromDate != null) {
+        final start = DateTime(fromDate.year, fromDate.month, fromDate.day);
+        if (a.publishedAt.isBefore(start)) return false;
+      }
+      if (toDate != null) {
+        final end = DateTime(
+          toDate.year,
+          toDate.month,
+          toDate.day,
+          23,
+          59,
+          59,
+        );
+        if (a.publishedAt.isAfter(end)) return false;
+      }
+      if (tokens.isNotEmpty) {
+        final hay =
+            '${a.headline} ${a.excerpt} ${a.contentMarkdown ?? ''} ${a.source} ${a.category.label}'
+                .toLowerCase();
+        if (!tokens.every((t) => hay.contains(t.toLowerCase()))) return false;
+      }
+      return true;
+    }).toList(growable: false)
+      ..sort((a, b) => b.publishedAt.compareTo(a.publishedAt));
+
+    return PaginatedResult<NewsArticleModel>(
+      items: filtered.take(limit).toList(growable: false),
+      totalCount: filtered.length,
+      page: 1,
+      pageSize: limit,
     );
   }
 
@@ -570,7 +706,7 @@ class NewsRepository {
       r'<(?:media:content|media:thumbnail|enclosure)\b[^>]*\burl=["\x27](https?://[^"\x27]+)["\x27]',
       caseSensitive: false,
     ).firstMatch(block);
-    return m?.group(1);
+    return sanitizeImageUrl(m?.group(1));
   }
 
   String _extractTag(String block, String tag) {
@@ -678,7 +814,7 @@ class NewsRepository {
       sourceUrl: (extractedUrl != null && extractedUrl.startsWith('http'))
           ? extractedUrl
           : null,
-      imageUrl: (row['image_url'] as String?)?.trim(),
+      imageUrl: sanitizeImageUrl(row['image_url'] as String?),
       language: row['language'] as String?,
       rawCategoryLabel: rawCat.isNotEmpty ? rawCat : null,
       isFeatured: (row['is_featured'] as bool?) ?? (mockMatch?.isFeatured ?? false),

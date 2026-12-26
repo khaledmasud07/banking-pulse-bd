@@ -6,11 +6,13 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import '../../../core/providers/app_settings_provider.dart';
 import '../../../core/providers/bookmarks_provider.dart';
 import '../../../core/repositories/news_repository.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/utils/haptics.dart';
+import '../../../core/utils/webview_ad_blocker.dart';
 import '../../../core/widgets/bouncing_tap.dart';
 import '../../../core/widgets/ios_toast.dart';
 import '../../circulars/data/mock_circulars_data.dart';
@@ -54,6 +56,7 @@ class _NewsReaderScreenState extends ConsumerState<NewsReaderScreen> {
   double _webProgress = 0;
   _NewsViewMode _viewMode = _NewsViewMode.reader;
   WebViewController? _webController;
+  bool _cosmeticCssInjectedForLoad = false;
 
   @override
   void initState() {
@@ -78,22 +81,49 @@ class _NewsReaderScreenState extends ConsumerState<NewsReaderScreen> {
         widget.article.sourceUrl != null) {
       final uri = Uri.tryParse(widget.article.sourceUrl!);
       if (uri != null) {
+        final articleHost = uri.host;
         _webProgress = 0.08;
-        _webController = WebViewController()
+        _cosmeticCssInjectedForLoad = false;
+        late final WebViewController controller;
+        controller = WebViewController()
           ..setJavaScriptMode(JavaScriptMode.unrestricted)
           ..setNavigationDelegate(
             NavigationDelegate(
+              onNavigationRequest: (NavigationRequest request) {
+                final adBlockOn = ref.read(appSettingsProvider).blockWebViewAds;
+                if (adBlockOn &&
+                    WebViewAdBlocker.shouldBlockRequest(
+                      request.url,
+                      articleHost: articleHost,
+                    )) {
+                  return NavigationDecision.prevent;
+                }
+                return NavigationDecision.navigate;
+              },
+              onPageStarted: (_) {
+                _cosmeticCssInjectedForLoad = false;
+              },
               onProgress: (progress) {
                 if (!mounted) return;
                 setState(() => _webProgress = (progress / 100.0).clamp(0.0, 1.0));
+                if (progress >= 70 &&
+                    !_cosmeticCssInjectedForLoad &&
+                    ref.read(appSettingsProvider).blockWebViewAds) {
+                  _cosmeticCssInjectedForLoad = true;
+                  controller.runJavaScript(WebViewAdBlocker.cosmeticAdBlockScript);
+                }
               },
               onPageFinished: (_) {
                 if (!mounted) return;
                 setState(() => _webProgress = 1.0);
+                if (ref.read(appSettingsProvider).blockWebViewAds) {
+                  controller.runJavaScript(WebViewAdBlocker.cosmeticAdBlockScript);
+                }
               },
             ),
           )
           ..loadRequest(uri);
+        _webController = controller;
       }
     }
     setState(() => _viewMode = next);
@@ -385,8 +415,9 @@ class _NewsReaderScreenState extends ConsumerState<NewsReaderScreen> {
                             color: AppColors.textSecondary(brightness),
                           ),
                         ),
-                        if (article.imageUrl != null &&
-                            article.imageUrl!.startsWith('http')) ...[
+                        if (!NewsRepository.isPlaceholderImageUrl(
+                          article.imageUrl,
+                        )) ...[
                           const SizedBox(height: 16),
                           ClipRRect(
                             borderRadius: BorderRadius.circular(18),

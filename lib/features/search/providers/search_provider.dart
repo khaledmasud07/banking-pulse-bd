@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/providers/repositories_provider.dart';
+import '../../../core/widgets/highlighted_text.dart';
 import '../../circulars/models/circular_model.dart';
 import '../../circulars/providers/circulars_provider.dart';
 import '../../news/models/news_article_model.dart';
@@ -86,7 +87,6 @@ class SearchFilters {
 class SearchState {
   const SearchState({
     this.query = '',
-    this.circularNoQuery = '',
     this.selectedDepartment,
     this.fromDate,
     this.toDate,
@@ -94,18 +94,20 @@ class SearchState {
     this.filters = const SearchFilters(),
     this.isSearchingRemote = false,
     this.remoteCirculars,
+    this.remoteCircularTotalCount,
+    this.remoteArticles,
+    this.remoteArticleTotalCount,
     this.recentSearches = const [
-      'BRPD',
-      'LC',
-      'NPL',
+      'CMSME',
+      'Master',
+      'BRPD 14',
       'Loan Classification',
+      'NPL',
       'BanglaQR',
-      'CRR',
     ],
   });
 
   final String query;
-  final String circularNoQuery;
   final BbDepartment? selectedDepartment;
   final DateTime? fromDate;
   final DateTime? toDate;
@@ -113,11 +115,13 @@ class SearchState {
   final SearchFilters filters;
   final bool isSearchingRemote;
   final List<CircularModel>? remoteCirculars;
+  final int? remoteCircularTotalCount;
+  final List<NewsArticleModel>? remoteArticles;
+  final int? remoteArticleTotalCount;
   final List<String> recentSearches;
 
   bool get hasDirectCriteria =>
       query.trim().isNotEmpty ||
-      circularNoQuery.trim().isNotEmpty ||
       selectedDepartment != null ||
       fromDate != null ||
       toDate != null ||
@@ -125,7 +129,6 @@ class SearchState {
 
   SearchState copyWith({
     String? query,
-    String? circularNoQuery,
     BbDepartment? selectedDepartment,
     bool clearDepartment = false,
     DateTime? fromDate,
@@ -136,12 +139,15 @@ class SearchState {
     SearchFilters? filters,
     bool? isSearchingRemote,
     List<CircularModel>? remoteCirculars,
+    int? remoteCircularTotalCount,
     bool clearRemoteCirculars = false,
+    List<NewsArticleModel>? remoteArticles,
+    int? remoteArticleTotalCount,
+    bool clearRemoteArticles = false,
     List<String>? recentSearches,
   }) {
     return SearchState(
       query: query ?? this.query,
-      circularNoQuery: circularNoQuery ?? this.circularNoQuery,
       selectedDepartment:
           clearDepartment ? null : (selectedDepartment ?? this.selectedDepartment),
       fromDate: clearFromDate ? null : (fromDate ?? this.fromDate),
@@ -152,6 +158,14 @@ class SearchState {
       remoteCirculars: clearRemoteCirculars
           ? null
           : (remoteCirculars ?? this.remoteCirculars),
+      remoteCircularTotalCount: clearRemoteCirculars
+          ? null
+          : (remoteCircularTotalCount ?? this.remoteCircularTotalCount),
+      remoteArticles:
+          clearRemoteArticles ? null : (remoteArticles ?? this.remoteArticles),
+      remoteArticleTotalCount: clearRemoteArticles
+          ? null
+          : (remoteArticleTotalCount ?? this.remoteArticleTotalCount),
       recentSearches: recentSearches ?? this.recentSearches,
     );
   }
@@ -165,11 +179,6 @@ class SearchNotifier extends Notifier<SearchState> {
 
   void setQuery(String query) {
     state = state.copyWith(query: query);
-    executeRemoteSearch();
-  }
-
-  void setCircularNoQuery(String circularNo) {
-    state = state.copyWith(circularNoQuery: circularNo);
     executeRemoteSearch();
   }
 
@@ -202,6 +211,9 @@ class SearchNotifier extends Notifier<SearchState> {
 
   void setScope(SearchScope scope) {
     state = state.copyWith(scope: scope);
+    if (state.hasDirectCriteria) {
+      executeRemoteSearch();
+    }
   }
 
   void setFilters(SearchFilters filters) {
@@ -212,12 +224,12 @@ class SearchNotifier extends Notifier<SearchState> {
   void resetAllCriteria() {
     state = state.copyWith(
       query: '',
-      circularNoQuery: '',
       clearDepartment: true,
       clearFromDate: true,
       clearToDate: true,
       filters: const SearchFilters(),
       clearRemoteCirculars: true,
+      clearRemoteArticles: true,
       isSearchingRemote: false,
     );
   }
@@ -228,17 +240,42 @@ class SearchNotifier extends Notifier<SearchState> {
       clearDepartment: true,
       clearFromDate: true,
       clearToDate: true,
-      circularNoQuery: '',
     );
     executeRemoteSearch();
   }
 
-  /// Queries Supabase directly (`eq`, `ilike`, `gte`, `lte`) matching bb.org.bd.
+  DateTime? _effectiveFromDate(SearchState s) {
+    final presetStart = switch (s.filters.datePreset) {
+      SearchDatePreset.any => null,
+      SearchDatePreset.last7Days =>
+        DateTime.now().subtract(const Duration(days: 7)),
+      SearchDatePreset.last30Days =>
+        DateTime.now().subtract(const Duration(days: 30)),
+      SearchDatePreset.thisYear => DateTime(DateTime.now().year, 1, 1),
+      SearchDatePreset.custom => s.filters.customDateRange?.start,
+    };
+    if (s.fromDate == null) return presetStart;
+    if (presetStart == null) return s.fromDate;
+    return s.fromDate!.isAfter(presetStart) ? s.fromDate : presetStart;
+  }
+
+  DateTime? _effectiveToDate(SearchState s) {
+    final presetEnd = s.filters.datePreset == SearchDatePreset.custom
+        ? s.filters.customDateRange?.end
+        : null;
+    if (s.toDate == null) return presetEnd;
+    if (presetEnd == null) return s.toDate;
+    return s.toDate!.isBefore(presetEnd) ? s.toDate : presetEnd;
+  }
+
+  /// Queries Supabase directly across ALL 2010–2026 circulars and ALL archived
+  /// news articles (never limited to the local 50-item feed slice).
   Future<void> executeRemoteSearch() async {
     final current = state;
     if (!current.hasDirectCriteria) {
       state = state.copyWith(
         clearRemoteCirculars: true,
+        clearRemoteArticles: true,
         isSearchingRemote: false,
       );
       return;
@@ -247,19 +284,44 @@ class SearchNotifier extends Notifier<SearchState> {
     final reqId = ++_requestId;
     state = state.copyWith(isSearchingRemote: true);
 
-    final repo = ref.read(circularsRepositoryProvider);
-    final results = await repo.searchCirculars(
-      department: current.selectedDepartment,
-      circularNo: current.circularNoQuery,
-      keyword: current.query,
-      fromDate: current.fromDate,
-      toDate: current.toDate,
-    );
+    final effectiveFrom = _effectiveFromDate(current);
+    final effectiveTo = _effectiveToDate(current);
+    final circRepo = ref.read(circularsRepositoryProvider);
+    final newsRepo = ref.read(newsRepositoryProvider);
+
+    final searchCircularsFuture = current.scope == SearchScope.news
+        ? Future.value(null)
+        : circRepo.searchCircularsDetailed(
+            department: current.selectedDepartment,
+            departments: current.filters.departments,
+            keyword: current.query,
+            fromDate: effectiveFrom,
+            toDate: effectiveTo,
+            activeOnly: current.filters.activeOnly,
+            hasDeadline: current.filters.hasDeadline,
+            amendedOnly: current.filters.amendedOnly,
+          );
+
+    final searchNewsFuture = current.scope == SearchScope.circulars
+        ? Future.value(null)
+        : newsRepo.searchArticles(
+            query: current.query,
+            fromDate: effectiveFrom,
+            toDate: effectiveTo,
+          );
+
+    final circResult = await searchCircularsFuture;
+    final newsResult = await searchNewsFuture;
 
     if (reqId != _requestId) return;
     state = state.copyWith(
-      remoteCirculars: results,
+      remoteCirculars: circResult?.items,
+      remoteCircularTotalCount: circResult?.totalCount,
+      remoteArticles: newsResult?.items,
+      remoteArticleTotalCount: newsResult?.totalCount,
       isSearchingRemote: false,
+      clearRemoteCirculars: current.scope == SearchScope.news,
+      clearRemoteArticles: current.scope == SearchScope.circulars,
     );
   }
 
@@ -288,16 +350,22 @@ class SearchResults {
   const SearchResults({
     required this.circulars,
     required this.articles,
+    this.remoteCircularCount,
+    this.remoteArticleCount,
   });
 
   final List<CircularModel> circulars;
   final List<NewsArticleModel> articles;
+  final int? remoteCircularCount;
+  final int? remoteArticleCount;
 
-  int get totalCount => circulars.length + articles.length;
-  bool get isEmpty => totalCount == 0;
+  int get circularTotal => remoteCircularCount ?? circulars.length;
+  int get articleTotal => remoteArticleCount ?? articles.length;
+  int get totalCount => circularTotal + articleTotal;
+  bool get isEmpty => circulars.isEmpty && articles.isEmpty;
 }
 
-final _referenceToday = DateTime(2026, 12, 24);
+final _referenceToday = DateTime(2026, 12, 26);
 
 bool _matchesDatePreset(DateTime date, SearchFilters filters) {
   final day = DateTime(date.year, date.month, date.day);
@@ -324,102 +392,115 @@ bool _matchesDatePreset(DateTime date, SearchFilters filters) {
 }
 
 bool _matchesQuery(String rawQuery, Iterable<String> fields) {
-  final query = rawQuery.trim().toLowerCase();
-  if (query.isEmpty) return true;
-  final tokens = query.split(RegExp(r'\s+')).where((t) => t.isNotEmpty);
+  final tokens = SearchQueryHelper.tokenize(rawQuery);
+  if (tokens.isEmpty) return true;
   final haystack = fields.join(' ').toLowerCase();
-  return tokens.every(haystack.contains);
+  return tokens.every((t) => haystack.contains(t.toLowerCase()));
 }
 
 final searchResultsProvider = Provider<SearchResults>((ref) {
   final search = ref.watch(searchProvider);
   final localCirculars = ref.watch(circularsDataProvider);
+  final usingRemoteCirculars = search.remoteCirculars != null;
   final List<CircularModel> sourceCirculars =
       search.remoteCirculars ?? localCirculars;
-  final sourceArticles = ref.watch(newsArticlesProvider);
+  final localArticles = ref.watch(newsArticlesProvider);
+  final usingRemoteArticles = search.remoteArticles != null;
+  final List<NewsArticleModel> sourceArticles =
+      search.remoteArticles ?? localArticles;
   final q = search.query;
-  final noQ = search.circularNoQuery.trim().toLowerCase();
   final f = search.filters;
 
   final circulars = search.scope == SearchScope.news
       ? const <CircularModel>[]
-      : sourceCirculars.where((c) {
-          if (search.selectedDepartment != null &&
-              c.department != search.selectedDepartment) {
-            return false;
-          }
-          if (f.departments.isNotEmpty &&
-              !f.departments.contains(c.department)) {
-            return false;
-          }
-          if (noQ.isNotEmpty && !c.circularNumber.toLowerCase().contains(noQ)) {
-            return false;
-          }
-          if (search.fromDate != null) {
-            final start = DateTime(
-              search.fromDate!.year,
-              search.fromDate!.month,
-              search.fromDate!.day,
-            );
-            if (c.issueDate.isBefore(start)) return false;
-          }
-          if (search.toDate != null) {
-            final end = DateTime(
-              search.toDate!.year,
-              search.toDate!.month,
-              search.toDate!.day,
-              23,
-              59,
-              59,
-            );
-            if (c.issueDate.isAfter(end)) return false;
-          }
-          if (!_matchesDatePreset(c.issueDate, f)) return false;
-          if (f.activeOnly && c.status == CircularStatus.superseded) {
-            return false;
-          }
-          if (f.hasDeadline && !c.hasDeadline) return false;
-          if (f.amendedOnly && !c.isAmendedTag) return false;
-
-          return _matchesQuery(q, [
-            c.circularNumber,
-            c.department.code,
-            c.department.fullName,
-            c.title,
-            c.summary,
-            ...c.keywords,
-          ]);
-        }).toList(growable: false);
-
-  final articles = search.scope == SearchScope.circulars
-      ? const <NewsArticleModel>[]
-      : sourceArticles.where((a) {
-          if (search.fromDate != null &&
-              a.publishedAt.isBefore(search.fromDate!)) {
-            return false;
-          }
-          if (search.toDate != null &&
-              a.publishedAt.isAfter(
-                DateTime(
+      : usingRemoteCirculars
+          ? sourceCirculars
+          : sourceCirculars.where((c) {
+              if (search.selectedDepartment != null &&
+                  c.department != search.selectedDepartment) {
+                return false;
+              }
+              if (f.departments.isNotEmpty &&
+                  !f.departments.contains(c.department)) {
+                return false;
+              }
+              if (search.fromDate != null) {
+                final start = DateTime(
+                  search.fromDate!.year,
+                  search.fromDate!.month,
+                  search.fromDate!.day,
+                );
+                if (c.issueDate.isBefore(start)) return false;
+              }
+              if (search.toDate != null) {
+                final end = DateTime(
                   search.toDate!.year,
                   search.toDate!.month,
                   search.toDate!.day,
                   23,
                   59,
                   59,
-                ),
-              )) {
-            return false;
-          }
-          if (!_matchesDatePreset(a.publishedAt, f)) return false;
-          return _matchesQuery(q, [
-            a.headline,
-            a.excerpt,
-            a.source,
-            a.category.label,
-            ...a.keywords,
-          ]);
-        }).toList(growable: false);
+                );
+                if (c.issueDate.isAfter(end)) return false;
+              }
+              if (!_matchesDatePreset(c.issueDate, f)) return false;
+              if (f.activeOnly && c.status == CircularStatus.superseded) {
+                return false;
+              }
+              if (f.hasDeadline && !c.hasDeadline) return false;
+              if (f.amendedOnly && !c.isAmendedTag) return false;
 
-  return SearchResults(circulars: circulars, articles: articles);
+              return _matchesQuery(q, [
+                c.circularNumber,
+                c.department.code,
+                c.department.fullName,
+                c.title,
+                c.summary,
+                ...c.keywords,
+              ]);
+            }).toList(growable: false);
+
+  final articles = search.scope == SearchScope.circulars
+      ? const <NewsArticleModel>[]
+      : usingRemoteArticles
+          ? sourceArticles
+          : sourceArticles.where((a) {
+              if (search.fromDate != null &&
+                  a.publishedAt.isBefore(search.fromDate!)) {
+                return false;
+              }
+              if (search.toDate != null &&
+                  a.publishedAt.isAfter(
+                    DateTime(
+                      search.toDate!.year,
+                      search.toDate!.month,
+                      search.toDate!.day,
+                      23,
+                      59,
+                      59,
+                    ),
+                  )) {
+                return false;
+              }
+              if (!_matchesDatePreset(a.publishedAt, f)) return false;
+              return _matchesQuery(q, [
+                a.headline,
+                a.excerpt,
+                a.contentMarkdown ?? '',
+                a.source,
+                a.category.label,
+                ...a.keywords,
+              ]);
+            }).toList(growable: false);
+
+  return SearchResults(
+    circulars: circulars,
+    articles: articles,
+    remoteCircularCount: search.scope == SearchScope.news
+        ? 0
+        : search.remoteCircularTotalCount,
+    remoteArticleCount: search.scope == SearchScope.circulars
+        ? 0
+        : search.remoteArticleTotalCount,
+  );
 });

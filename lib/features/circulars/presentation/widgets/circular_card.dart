@@ -6,6 +6,7 @@ import '../../../../core/providers/bookmarks_provider.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/widgets/bouncing_tap.dart';
+import '../../../../core/widgets/highlighted_text.dart';
 import '../../../../core/widgets/ios_pagination_widgets.dart';
 import '../../../../core/widgets/ios_toast.dart';
 import '../../models/circular_model.dart';
@@ -17,11 +18,13 @@ class CircularCard extends ConsumerWidget {
     required this.circular,
     required this.onTap,
     this.heroTag,
+    this.highlightTerms = const [],
   });
 
   final CircularModel circular;
   final VoidCallback onTap;
   final String? heroTag;
+  final List<String> highlightTerms;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -80,8 +83,9 @@ class CircularCard extends ConsumerWidget {
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Text(
-                    circular.circularNumber,
+                  child: HighlightedText(
+                    text: circular.circularNumber,
+                    highlightTerms: highlightTerms,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTextStyles.subheadline(brightness).copyWith(
@@ -123,8 +127,9 @@ class CircularCard extends ConsumerWidget {
                 tag: heroTag!,
                 child: Material(
                   type: MaterialType.transparency,
-                  child: Text(
-                    circular.title,
+                  child: HighlightedText(
+                    text: circular.title,
+                    highlightTerms: highlightTerms,
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
                     style: AppTextStyles.headline(brightness).copyWith(
@@ -135,8 +140,9 @@ class CircularCard extends ConsumerWidget {
                 ),
               )
             else
-              Text(
-                circular.title,
+              HighlightedText(
+                text: circular.title,
+                highlightTerms: highlightTerms,
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,
                 style: AppTextStyles.headline(brightness).copyWith(
