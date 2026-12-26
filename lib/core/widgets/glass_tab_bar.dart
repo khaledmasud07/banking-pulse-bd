@@ -98,8 +98,8 @@ class GlassTabBar extends StatelessWidget {
             return Stack(
               children: [
                 AnimatedPositioned(
-                  duration: const Duration(milliseconds: 300),
-                  curve: const Cubic(0.22, 1.0, 0.36, 1.0),
+                  duration: const Duration(milliseconds: 320),
+                  curve: Curves.easeOutExpo,
                   left: itemWidth * selectedIndex,
                   top: 0,
                   bottom: 0,

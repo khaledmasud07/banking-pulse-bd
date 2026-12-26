@@ -5,6 +5,7 @@ import '../../features/circulars/data/mock_circulars_data.dart';
 import '../../features/circulars/models/circular_model.dart';
 import '../services/offline_cache_service.dart';
 import '../services/supabase_config.dart';
+import '../widgets/ios_pagination_widgets.dart';
 
 /// Fetches Bangladesh Bank circulars, amendment timelines, and cached Gemini
 /// AI summaries from Supabase, falling back seamlessly to mock datasets.
@@ -15,6 +16,103 @@ class CircularsRepository {
 
   SupabaseClient? get _client => _overrideClient ?? SupabaseConfig.clientOrNull;
 
+  /// Fetches a paginated slice of circulars directly via Supabase `.range(from, to)`
+  /// with `CountOption.exact`, falling back cleanly to local mock slices.
+  Future<PaginatedResult<CircularModel>> fetchCircularsPage({
+    int page = 1,
+    int pageSize = 50,
+    BbDepartment? department,
+    bool masterOnly = false,
+  }) async {
+    final safePage = page < 1 ? 1 : page;
+    final from = (safePage - 1) * pageSize;
+    final to = from + pageSize - 1;
+    final client = _client;
+
+    if (client == null) {
+      return _localPaginatedSlice(
+        page: safePage,
+        pageSize: pageSize,
+        department: department,
+        masterOnly: masterOnly,
+      );
+    }
+
+    try {
+      var query = client
+          .from('circulars')
+          .select()
+          .neq('title', 'Download');
+      if (department != null) {
+        query = query.eq('department', department.code);
+      }
+      if (masterOnly) {
+        query = query.eq('is_master', true);
+      }
+
+      final res = await query
+          .order('issue_date', ascending: false)
+          .range(from, to)
+          .count(CountOption.exact);
+
+      final rows = res.data;
+      final totalCount = res.count;
+
+      if (rows.isEmpty && safePage == 1) {
+        return _localPaginatedSlice(
+          page: safePage,
+          pageSize: pageSize,
+          department: department,
+          masterOnly: masterOnly,
+        );
+      }
+
+      final mapped = rows
+          .map((raw) => _mapCircularRow(Map<String, dynamic>.from(raw), const []))
+          .where((c) => c.title.trim().toLowerCase() != 'download')
+          .toList(growable: false);
+
+      return PaginatedResult<CircularModel>(
+        items: mapped,
+        totalCount: totalCount > 0 ? totalCount : mapped.length,
+        page: safePage,
+        pageSize: pageSize,
+      );
+    } catch (_) {
+      return _localPaginatedSlice(
+        page: safePage,
+        pageSize: pageSize,
+        department: department,
+        masterOnly: masterOnly,
+      );
+    }
+  }
+
+  PaginatedResult<CircularModel> _localPaginatedSlice({
+    required int page,
+    required int pageSize,
+    BbDepartment? department,
+    required bool masterOnly,
+  }) {
+    final filtered = MockCircularsData.circulars.where((c) {
+      if (department != null && c.department != department) return false;
+      if (masterOnly && !c.isMaster) return false;
+      return true;
+    }).toList(growable: false)
+      ..sort((a, b) => b.issueDate.compareTo(a.issueDate));
+
+    final total = filtered.length;
+    final from = ((page - 1) * pageSize).clamp(0, total);
+    final to = (from + pageSize).clamp(0, total);
+
+    return PaginatedResult<CircularModel>(
+      items: filtered.sublist(from, to),
+      totalCount: total,
+      page: page,
+      pageSize: pageSize,
+    );
+  }
+
   Future<List<CircularModel>> fetchCirculars() async {
     final client = _client;
     if (client == null) return MockCircularsData.circulars;
@@ -23,7 +121,9 @@ class CircularsRepository {
       final rows = await client
           .from('circulars')
           .select()
-          .order('issue_date', ascending: false);
+          .neq('title', 'Download')
+          .order('issue_date', ascending: false)
+          .limit(120);
 
       if (rows.isEmpty) return MockCircularsData.circulars;
 
@@ -47,15 +147,7 @@ class CircularsRepository {
         return _mapCircularRow(row, nodes);
       }).toList(growable: false);
 
-      // Ensure pinned core Master Circulars are always available if missing remotely
-      final existingNos =
-          mapped.map((c) => c.circularNumber.toLowerCase()).toSet();
-      final missingMasters = MockCircularsData.circulars
-          .where((m) =>
-              m.isMaster &&
-              !existingNos.contains(m.circularNumber.toLowerCase()))
-          .toList(growable: false);
-      return [...mapped, ...missingMasters];
+      return mapped;
     } catch (_) {
       return MockCircularsData.circulars;
     }
@@ -87,7 +179,10 @@ class CircularsRepository {
     }
 
     try {
-      var query = client.from('circulars').select();
+      var query = client
+          .from('circulars')
+          .select()
+          .neq('title', 'Download');
 
       if (department != null) {
         query = query.eq('department', department.code);
@@ -116,6 +211,7 @@ class CircularsRepository {
       final rows = await query.order('issue_date', ascending: false).limit(60);
       return rows
           .map((raw) => _mapCircularRow(Map<String, dynamic>.from(raw), const []))
+          .where((c) => c.title.trim().toLowerCase() != 'download')
           .toList(growable: false);
     } catch (_) {
       return _filterLocalCirculars(

@@ -7,8 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/providers/bookmarks_provider.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_styles.dart';
-import '../../../../core/utils/haptics.dart';
 import '../../../../core/widgets/bouncing_tap.dart';
+import '../../../../core/widgets/ios_pagination_widgets.dart';
 import '../../../../core/widgets/ios_toast.dart';
 import '../../models/news_article_model.dart';
 
@@ -116,11 +116,11 @@ class NewsCard extends ConsumerWidget {
                     const _HighImpactBadge(onDarkBanner: true),
                   ],
                   const Spacer(),
-                  _BookmarkButton(
+                  BookmarkBounceButton(
                     isSaved: isSaved,
-                    color: Colors.white,
-                    onTap: () {
-                      AppHaptics.light();
+                    activeColor: Colors.white,
+                    inactiveColor: Colors.white,
+                    onToggle: () {
                       final added = ref
                           .read(bookmarksProvider.notifier)
                           .toggleArticle(article.id);
@@ -259,13 +259,11 @@ class NewsCard extends ConsumerWidget {
                   const _HighImpactBadge(onDarkBanner: false),
                 ],
                 const Spacer(),
-                _BookmarkButton(
+                BookmarkBounceButton(
                   isSaved: isSaved,
-                  color: isSaved
-                      ? AppColors.accent(brightness)
-                      : AppColors.textTertiary(brightness),
-                  onTap: () {
-                    AppHaptics.light();
+                  activeColor: AppColors.accent(brightness),
+                  inactiveColor: AppColors.textTertiary(brightness),
+                  onToggle: () {
                     final added = ref
                         .read(bookmarksProvider.notifier)
                         .toggleArticle(article.id);
@@ -448,34 +446,6 @@ class _ArticleThumbnail extends StatelessWidget {
           color: AppColors.neutralFill(brightness),
         ),
         errorWidget: (context, _, _) => const SizedBox.shrink(),
-      ),
-    );
-  }
-}
-
-class _BookmarkButton extends StatelessWidget {
-  const _BookmarkButton({
-    required this.isSaved,
-    required this.color,
-    required this.onTap,
-  });
-
-  final bool isSaved;
-  final Color color;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.all(2),
-        child: Icon(
-          isSaved ? CupertinoIcons.bookmark_fill : CupertinoIcons.bookmark,
-          size: 18,
-          color: color,
-        ),
       ),
     );
   }

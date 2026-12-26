@@ -3,13 +3,14 @@ import 'package:material_ui/material_ui.dart';
 
 import '../utils/haptics.dart';
 
-/// Spring-physics iOS press scale wrapper (`0.96`) with light haptic feedback.
+/// Spring-physics iOS press scale wrapper (`0.97`) with subtle press elevation
+/// glow and `HapticFeedback.lightImpact()`.
 class BouncingTap extends StatefulWidget {
   const BouncingTap({
     super.key,
     required this.child,
     required this.onTap,
-    this.scaleDown = 0.96,
+    this.scaleDown = 0.97,
     this.enableHaptic = true,
     this.borderRadius,
   });
@@ -49,7 +50,7 @@ class _BouncingTapState extends State<BouncingTap>
 
   void _animateToPressed() {
     if (_isPressed) return;
-    _isPressed = true;
+    setState(() => _isPressed = true);
     _controller.animateTo(
       widget.scaleDown,
       duration: const Duration(milliseconds: 110),
@@ -59,7 +60,7 @@ class _BouncingTapState extends State<BouncingTap>
 
   void _springRelease() {
     if (!_isPressed) return;
-    _isPressed = false;
+    setState(() => _isPressed = false);
     final sim = SpringSimulation(_releaseSpring, _controller.value, 1.0, 0.0);
     _controller.animateWith(sim);
   }
@@ -74,6 +75,7 @@ class _BouncingTapState extends State<BouncingTap>
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTapDown: widget.onTap == null ? null : (_) => _animateToPressed(),
@@ -83,10 +85,27 @@ class _BouncingTapState extends State<BouncingTap>
       child: AnimatedBuilder(
         animation: _controller,
         builder: (context, child) {
-          return Transform.scale(
-            scale: _controller.value,
-            alignment: Alignment.center,
-            child: child,
+          return AnimatedContainer(
+            duration: const Duration(milliseconds: 140),
+            curve: Curves.easeOutCubic,
+            decoration: BoxDecoration(
+              borderRadius: widget.borderRadius ?? BorderRadius.circular(22),
+              boxShadow: _isPressed
+                  ? [
+                      BoxShadow(
+                        color: (isDark ? Colors.white : Colors.black)
+                            .withValues(alpha: isDark ? 0.07 : 0.06),
+                        blurRadius: 14,
+                        spreadRadius: -2,
+                      ),
+                    ]
+                  : const [],
+            ),
+            child: Transform.scale(
+              scale: _controller.value,
+              alignment: Alignment.center,
+              child: child,
+            ),
           );
         },
         child: widget.child,

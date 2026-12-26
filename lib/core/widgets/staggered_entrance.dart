@@ -2,18 +2,22 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-/// Staggered iOS fade-and-slide entrance for cards on initial screen load.
+/// Staggered iOS fade and 12px upward slide entrance for initially visible cards.
+/// Automatically skips entrance animation when [animate] is false (e.g. off-screen
+/// recycled items during fast scrolling) so 60-120fps scrolling never stutters.
 class StaggeredEntrance extends StatefulWidget {
   const StaggeredEntrance({
     super.key,
     required this.index,
     required this.child,
-    this.duration = const Duration(milliseconds: 380),
+    this.duration = const Duration(milliseconds: 360),
+    this.animate = true,
   });
 
   final int index;
   final Widget child;
   final Duration duration;
+  final bool animate;
 
   @override
   State<StaggeredEntrance> createState() => _StaggeredEntranceState();
@@ -22,31 +26,32 @@ class StaggeredEntrance extends StatefulWidget {
 class _StaggeredEntranceState extends State<StaggeredEntrance>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
-  late final Animation<double> _opacity;
-  late final Animation<Offset> _slide;
+  late final Animation<double> _curved;
   Timer? _delayTimer;
 
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(vsync: this, duration: widget.duration);
-    final curved = CurvedAnimation(
+    final shouldAnimate = widget.animate && widget.index < 8;
+    _controller = AnimationController(
+      vsync: this,
+      duration: widget.duration,
+      value: shouldAnimate ? 0.0 : 1.0,
+    );
+    _curved = CurvedAnimation(
       parent: _controller,
       curve: Curves.easeOutExpo,
     );
-    _opacity = curved;
-    _slide = Tween<Offset>(
-      begin: const Offset(0, 0.045),
-      end: Offset.zero,
-    ).animate(curved);
 
-    final delayMs = (widget.index * 42).clamp(0, 280);
-    if (delayMs == 0) {
-      _controller.forward();
-    } else {
-      _delayTimer = Timer(Duration(milliseconds: delayMs), () {
-        if (mounted) _controller.forward();
-      });
+    if (shouldAnimate) {
+      final delayMs = (widget.index * 36).clamp(0, 240);
+      if (delayMs == 0) {
+        _controller.forward();
+      } else {
+        _delayTimer = Timer(Duration(milliseconds: delayMs), () {
+          if (mounted) _controller.forward();
+        });
+      }
     }
   }
 
@@ -59,12 +64,22 @@ class _StaggeredEntranceState extends State<StaggeredEntrance>
 
   @override
   Widget build(BuildContext context) {
-    return FadeTransition(
-      opacity: _opacity,
-      child: SlideTransition(
-        position: _slide,
-        child: widget.child,
-      ),
+    if (!widget.animate || widget.index >= 8) {
+      return widget.child;
+    }
+    return AnimatedBuilder(
+      animation: _curved,
+      builder: (context, child) {
+        final v = _curved.value;
+        return Opacity(
+          opacity: v,
+          child: Transform.translate(
+            offset: Offset(0, 12.0 * (1.0 - v)),
+            child: child,
+          ),
+        );
+      },
+      child: widget.child,
     );
   }
 }

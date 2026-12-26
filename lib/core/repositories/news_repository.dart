@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../features/news/data/mock_news_data.dart';
 import '../../features/news/models/news_article_model.dart';
 import '../services/supabase_config.dart';
+import '../widgets/ios_pagination_widgets.dart';
 
 class _RssFeedSpec {
   const _RssFeedSpec({
@@ -266,6 +267,144 @@ class NewsRepository {
       language: a.language,
       rawCategoryLabel: a.rawCategoryLabel,
       isFeatured: a.isFeatured,
+    );
+  }
+
+  /// Fetches a paginated slice of news articles directly via Supabase `.range(from, to)`
+  /// with `CountOption.exact`, falling back to offline cached / mock slices.
+  Future<PaginatedResult<NewsArticleModel>> fetchArticlesPage({
+    int page = 1,
+    int pageSize = 50,
+    NewsLanguageFilter language = NewsLanguageFilter.all,
+    NewsFilterChip categoryChip = NewsFilterChip.all,
+    String searchQuery = '',
+  }) async {
+    final safePage = page < 1 ? 1 : page;
+    final from = (safePage - 1) * pageSize;
+    final to = from + pageSize - 1;
+    final client = _client;
+
+    if (client == null) {
+      return _localPaginatedNews(
+        page: safePage,
+        pageSize: pageSize,
+        language: language,
+        categoryChip: categoryChip,
+        searchQuery: searchQuery,
+      );
+    }
+
+    try {
+      var query = client.from('news_articles').select();
+      if (language == NewsLanguageFilter.bangla) {
+        query = query.eq('language', 'bn');
+      } else if (language == NewsLanguageFilter.english) {
+        query = query.eq('language', 'en');
+      }
+
+      final categoriesForChip = switch (categoryChip) {
+        NewsFilterChip.all => null,
+        NewsFilterChip.centralBank => const ['Central Bank', 'Monetary Policy'],
+        NewsFilterChip.forexLc => const ['Forex & LC', 'Forex'],
+        NewsFilterChip.banksNpl => const [
+            'Banks & NPL',
+            'Banking Regulation',
+            'Digital Payments',
+            'SME & Credit',
+          ],
+        NewsFilterChip.macro => const ['Macro', 'Monetary Policy'],
+        NewsFilterChip.global => const ['Global'],
+      };
+      if (categoriesForChip != null) {
+        query = query.inFilter('category', categoriesForChip);
+      }
+
+      final q = searchQuery.trim();
+      if (q.isNotEmpty) {
+        final safeQ = q.replaceAll(',', ' ');
+        query = query.ilike('title', '%$safeQ%');
+      }
+
+      final res = await query
+          .order('published_at', ascending: false)
+          .range(from, to)
+          .count(CountOption.exact);
+
+      final mapped = res.data
+          .map((r) => _mapArticleRow(Map<String, dynamic>.from(r)))
+          .where(
+            (a) => isStrictlyBankingRelevant('${a.headline} ${a.excerpt}'),
+          )
+          .map(_sanitizeArticle)
+          .toList(growable: false);
+
+      if (mapped.isEmpty &&
+          safePage == 1 &&
+          q.isEmpty &&
+          language == NewsLanguageFilter.all &&
+          categoryChip == NewsFilterChip.all) {
+        return await _localPaginatedNews(
+          page: safePage,
+          pageSize: pageSize,
+          language: language,
+          categoryChip: categoryChip,
+          searchQuery: searchQuery,
+        );
+      }
+
+      if (safePage == 1 &&
+          mapped.isNotEmpty &&
+          language == NewsLanguageFilter.all &&
+          categoryChip == NewsFilterChip.all &&
+          q.isEmpty) {
+        await _writeCachedArticles(mapped);
+      }
+
+      return PaginatedResult<NewsArticleModel>(
+        items: mapped,
+        totalCount: res.count > 0 ? res.count : mapped.length,
+        page: safePage,
+        pageSize: pageSize,
+      );
+    } catch (_) {
+      return _localPaginatedNews(
+        page: safePage,
+        pageSize: pageSize,
+        language: language,
+        categoryChip: categoryChip,
+        searchQuery: searchQuery,
+      );
+    }
+  }
+
+  Future<PaginatedResult<NewsArticleModel>> _localPaginatedNews({
+    required int page,
+    required int pageSize,
+    required NewsLanguageFilter language,
+    required NewsFilterChip categoryChip,
+    required String searchQuery,
+  }) async {
+    final cached = await readCachedArticles();
+    final source = cached.isNotEmpty ? cached : MockNewsData.articles;
+    final filtered = source
+        .where(
+          (a) =>
+              a.matchesLanguage(language) &&
+              a.matchesFilterChip(categoryChip) &&
+              a.matchesQuery(searchQuery),
+        )
+        .toList(growable: false)
+      ..sort((a, b) => b.publishedAt.compareTo(a.publishedAt));
+
+    final total = filtered.length;
+    final from = ((page - 1) * pageSize).clamp(0, total);
+    final to = (from + pageSize).clamp(0, total);
+
+    return PaginatedResult<NewsArticleModel>(
+      items: filtered.sublist(from, to),
+      totalCount: total,
+      page: page,
+      pageSize: pageSize,
     );
   }
 

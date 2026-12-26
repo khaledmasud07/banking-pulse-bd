@@ -160,9 +160,11 @@ def sanitize_pdf_url(raw_href: str) -> str:
     return urlunsplit((parts.scheme, parts.netloc, safe_path, safe_query, ""))
 
 
-def parse_bb_date(raw: str) -> date:
+def parse_bb_date(raw: str) -> date | None:
     """Parse common date strings published on bb.org.bd (including `23/12/26`)."""
     cleaned = " ".join(raw.replace(",", " ").replace(".", "/").split())
+    if not cleaned:
+        return None
     for fmt in (
         "%d/%m/%y",
         "%d/%m/%Y",
@@ -175,7 +177,9 @@ def parse_bb_date(raw: str) -> date:
         "%d %B %Y",
     ):
         try:
-            return datetime.strptime(cleaned, fmt).date()
+            parsed = datetime.strptime(cleaned, fmt).date()
+            if 1970 <= parsed.year <= date.today().year + 1:
+                return parsed
         except ValueError:
             continue
     hit = re.search(r"(\d{1,2}/\d{1,2}/\d{2,4})", cleaned)
@@ -183,10 +187,12 @@ def parse_bb_date(raw: str) -> date:
         token = hit.group(1)
         for fmt in ("%d/%m/%y", "%d/%m/%Y"):
             try:
-                return datetime.strptime(token, fmt).date()
+                parsed = datetime.strptime(token, fmt).date()
+                if 1970 <= parsed.year <= date.today().year + 1:
+                    return parsed
             except ValueError:
                 continue
-    return date.today()
+    return None
 
 
 def infer_department(text: str, pdf_url: str) -> str:
@@ -237,7 +243,19 @@ def infer_status(title: str) -> str:
 
 def is_invalid_title(text: str) -> bool:
     cleaned = " ".join(text.split()).strip(" :–—-").lower()
-    return cleaned in INVALID_TITLES or len(cleaned) < 5
+    return cleaned in INVALID_TITLES or len(cleaned) < 6
+
+
+def is_valid_circular_payload(title: str, pdf_url: str) -> bool:
+    """Strict pre-upsert guard blocking junk titles or non-BB PDF URLs."""
+    cleaned = " ".join(title.split()).strip(" :–—-")
+    if cleaned.lower() in {"download", "pdf", "view", ""} or len(cleaned) < 6:
+        return False
+    if is_invalid_title(cleaned):
+        return False
+    if "bb.org.bd" not in pdf_url.lower():
+        return False
+    return True
 
 
 def _ensure_year_suffix(circ_no: str, year: int) -> str:
@@ -448,29 +466,51 @@ def parse_circular_listing(
         if not pdf_links:
             continue
 
-        cells = [" ".join(td.get_text(" ", strip=True).split()) for td in tds]
-        date_text = cells[0]
-        title_cell_text = ""
+        # Extract date and subject strictly from table columns (never from PDF link anchor text)
+        date_text = " ".join(tds[0].get_text(" ", strip=True).split())
+        issue_date = parse_bb_date(date_text)
+        if issue_date is None:
+            continue
 
-        if len(cells) >= 2 and not is_invalid_title(cells[1]):
-            title_cell_text = cells[1]
-        else:
-            candidates = [
-                c
-                for c in cells[1:]
-                if not is_invalid_title(c)
-                and not re.fullmatch(r"\d{1,2}/\d{1,2}/\d{2,4}", c)
-            ]
+        title_cell_text = ""
+        if len(tds) >= 2:
+            subject_td = BeautifulSoup(str(tds[1]), "html.parser")
+            for a_tag in subject_td.select("a"):
+                if " ".join(a_tag.get_text(" ", strip=True).split()).lower() in INVALID_TITLES:
+                    a_tag.decompose()
+            candidate_subject = " ".join(subject_td.get_text(" ", strip=True).split())
+            if not is_invalid_title(candidate_subject):
+                title_cell_text = candidate_subject
+
+        if not title_cell_text:
+            candidates = []
+            for td in tds[1:]:
+                td_copy = BeautifulSoup(str(td), "html.parser")
+                for a_tag in td_copy.select('a[href$=".pdf"], a[href*=".pdf?"]'):
+                    a_tag.decompose()
+                text_val = " ".join(td_copy.get_text(" ", strip=True).split())
+                if (
+                    text_val
+                    and not is_invalid_title(text_val)
+                    and not re.fullmatch(r"\d{1,2}[/-]\d{1,2}[/-]\d{2,4}", text_val)
+                ):
+                    candidates.append(text_val)
             if candidates:
                 title_cell_text = max(candidates, key=len)
 
+        if not title_cell_text or is_invalid_title(title_cell_text):
+            continue
+
         chosen_href = str(pdf_links[0]["href"])
         source_pdf_url = sanitize_pdf_url(chosen_href)
-        if not source_pdf_url or source_pdf_url in seen_urls:
+        if (
+            not source_pdf_url
+            or "bb.org.bd" not in source_pdf_url.lower()
+            or source_pdf_url in seen_urls
+        ):
             continue
         seen_urls.add(source_pdf_url)
 
-        issue_date = parse_bb_date(date_text)
         department = infer_department(title_cell_text, source_pdf_url)
 
         if allowed_departments and department not in allowed_departments:
@@ -480,7 +520,9 @@ def parse_circular_listing(
             title_cell_text, department, issue_date, source_pdf_url
         )
 
-        final_title = title or title_cell_text or circular_no
+        final_title = title or title_cell_text
+        if not is_valid_circular_payload(final_title, source_pdf_url):
+            continue
         results.append(
             ScrapedCircular(
                 circular_no=circular_no,
@@ -625,6 +667,47 @@ def apply_detected_references(
     return links_created
 
 
+def cleanup_corrupted_circulars(supabase: Client) -> int:
+    """Self-healing cleanup: remove junk-titled or non-bb.org.bd circular rows."""
+    deleted = 0
+    for bad_title in ("Download", "pdf", "view", ""):
+        try:
+            res_title = (
+                supabase.table("circulars")
+                .delete()
+                .ilike("title", bad_title)
+                .execute()
+            )
+            deleted += len(res_title.data or [])
+        except Exception as exc:
+            logger.warning("Cleanup failed deleting title='%s': %s", bad_title, exc)
+
+    try:
+        res_url = (
+            supabase.table("circulars")
+            .delete()
+            .not_.ilike("pdf_url", "%bb.org.bd%")
+            .execute()
+        )
+        deleted += len(res_url.data or [])
+    except Exception as exc:
+        logger.warning("Cleanup failed deleting non-bb.org.bd pdf_url rows: %s", exc)
+
+    try:
+        res_null = (
+            supabase.table("circulars")
+            .delete()
+            .is_("pdf_url", "null")
+            .execute()
+        )
+        deleted += len(res_null.data or [])
+    except Exception as exc:
+        logger.warning("Cleanup failed deleting null pdf_url rows: %s", exc)
+
+    logger.info("Supabase self-healing cleanup removed %d corrupted row(s).", deleted)
+    return deleted
+
+
 def sync_circulars(
     departments: Iterable[str],
     *,
@@ -640,6 +723,9 @@ def sync_circulars(
     )
 
     supabase = None if dry_run else get_supabase_client()
+    if not dry_run and supabase is not None:
+        cleanup_corrupted_circulars(supabase)
+
     existing_by_no = (
         {} if dry_run or supabase is None else fetch_existing_circular_map(supabase)
     )
@@ -692,21 +778,32 @@ def sync_circulars(
 
         def flush_batch() -> None:
             nonlocal inserted
-            if not batch_payloads:
+            valid_batch = [
+                row
+                for row in batch_payloads
+                if is_valid_circular_payload(
+                    str(row.get("title", "")), str(row.get("pdf_url", ""))
+                )
+            ]
+            skipped = len(batch_payloads) - len(valid_batch)
+            if skipped > 0:
+                logger.warning("Pre-upsert guard skipped %d invalid circular payload(s).", skipped)
+            if not valid_batch:
+                batch_payloads.clear()
                 return
             try:
                 res = (
                     supabase.table("circulars")
-                    .upsert(batch_payloads, on_conflict="circular_no")
+                    .upsert(valid_batch, on_conflict="circular_no")
                     .execute()
                 )
                 for row in (res.data or []):
                     no_k = str(row.get("circular_no", "")).strip().lower()
                     if no_k:
                         existing_by_no[no_k] = row
-                inserted += len(batch_payloads)
+                inserted += len(valid_batch)
             except Exception as exc:
-                logger.error("Batch upsert error (%d items): %s", len(batch_payloads), exc)
+                logger.error("Batch upsert error (%d items): %s", len(valid_batch), exc)
             finally:
                 batch_payloads.clear()
 
@@ -723,12 +820,17 @@ def sync_circulars(
                     logger.debug("Optional PDF text fetch skipped (%s): %s", item.source_pdf_url, pdf_exc)
 
             final_title = item.title
-            if is_invalid_title(final_title):
-                final_title = extract_title_from_text(pdf_text)
-            if is_invalid_title(final_title):
-                stem = Path(unquote(urlparse(item.source_pdf_url).path)).stem
-                final_title = f"{item.circular_no} ({re.sub(r'[_\-]+', ' ', stem).strip()})"
-            if is_invalid_title(final_title):
+            if not is_valid_circular_payload(final_title, item.source_pdf_url):
+                candidate = extract_title_from_text(pdf_text)
+                if is_valid_circular_payload(candidate, item.source_pdf_url):
+                    final_title = candidate
+            if not is_valid_circular_payload(final_title, item.source_pdf_url):
+                logger.warning(
+                    "Skipping invalid scraped circular (%s): title='%s', pdf_url='%s'",
+                    item.circular_no,
+                    final_title,
+                    item.source_pdf_url,
+                )
                 continue
 
             refs = detect_circular_references(
@@ -806,7 +908,15 @@ def main() -> None:
         action="store_true",
         help="Parse and log results without writing to Supabase.",
     )
+    parser.add_argument(
+        "--cleanup-only",
+        action="store_true",
+        help="Only run Supabase cleanup for corrupted rows without scraping.",
+    )
     args = parser.parse_args()
+    if args.cleanup_only:
+        cleanup_corrupted_circulars(get_supabase_client())
+        return
     sync_circulars(
         args.departments,
         start_year=args.start_year,

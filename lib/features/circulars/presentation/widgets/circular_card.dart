@@ -5,8 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/providers/bookmarks_provider.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_styles.dart';
-import '../../../../core/utils/haptics.dart';
 import '../../../../core/widgets/bouncing_tap.dart';
+import '../../../../core/widgets/ios_pagination_widgets.dart';
 import '../../../../core/widgets/ios_toast.dart';
 import '../../models/circular_model.dart';
 
@@ -92,45 +92,26 @@ class CircularCard extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(width: 4),
-                Semantics(
-                  button: true,
-                  label: isSaved ? 'Remove bookmark' : 'Bookmark circular',
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () {
-                      AppHaptics.light();
-                      final added = ref
-                          .read(bookmarksProvider.notifier)
-                          .toggleCircular(circular.id);
-                      showIosToast(
-                        context,
-                        message: added
-                            ? 'Saved to Bookmarks'
-                            : 'Removed from Bookmarks',
-                        icon: added
-                            ? CupertinoIcons.bookmark_fill
-                            : CupertinoIcons.bookmark,
-                      );
-                    },
-                    child: Padding(
-                      padding: const EdgeInsets.all(4),
-                      child: AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 200),
-                        transitionBuilder: (child, anim) =>
-                            ScaleTransition(scale: anim, child: child),
-                        child: Icon(
-                          isSaved
-                              ? CupertinoIcons.bookmark_fill
-                              : CupertinoIcons.bookmark,
-                          key: ValueKey(isSaved),
-                          size: 19,
-                          color: isSaved
-                              ? AppColors.accent(brightness)
-                              : AppColors.textTertiary(brightness),
-                        ),
-                      ),
-                    ),
-                  ),
+                BookmarkBounceButton(
+                  isSaved: isSaved,
+                  semanticLabel:
+                      isSaved ? 'Remove bookmark' : 'Bookmark circular',
+                  activeColor: AppColors.accent(brightness),
+                  inactiveColor: AppColors.textTertiary(brightness),
+                  onToggle: () {
+                    final added = ref
+                        .read(bookmarksProvider.notifier)
+                        .toggleCircular(circular.id);
+                    showIosToast(
+                      context,
+                      message: added
+                          ? 'Saved to Bookmarks'
+                          : 'Removed from Bookmarks',
+                      icon: added
+                          ? CupertinoIcons.bookmark_fill
+                          : CupertinoIcons.bookmark,
+                    );
+                  },
                 ),
               ],
             ),

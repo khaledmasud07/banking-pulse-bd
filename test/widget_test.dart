@@ -23,6 +23,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -467,10 +468,14 @@ void main() {
 
       await tester.tap(find.text('Circulars'));
       await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('BRPD Circular No. 05'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
       expect(find.text('Superseded · Obsolete'), findsWidgets);
 
-      await tester.ensureVisible(find.text('BRPD Circular No. 05').first);
-      await tester.pumpAndSettle();
       await tester.tap(find.text('BRPD Circular No. 05').first);
       await tester.pumpAndSettle();
 
@@ -652,6 +657,14 @@ void main() {
 
   testWidgets('Settings Advanced / Storage section holds Offline PDF Storage',
       (WidgetTester tester) async {
+    PackageInfo.setMockInitialValues(
+      appName: 'BB Pulse',
+      packageName: 'com.khaledmasud.bbpulse',
+      version: '1.0.2',
+      buildNumber: '3',
+      buildSignature: '',
+    );
+
     await tester.pumpWidget(const ProviderScope(child: BankingPulseApp()));
     await tester.pumpAndSettle();
 
@@ -666,6 +679,13 @@ void main() {
     expect(find.text('ADVANCED / STORAGE'), findsOneWidget);
     expect(find.text('Offline PDF Storage'), findsOneWidget);
     expect(find.text('Clear Cache'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('BB Pulse · v1.0.2 (Build 3)'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    expect(find.text('BB Pulse · v1.0.2 (Build 3)'), findsOneWidget);
   });
 
   test('NewsRepository strips Google News escaped HTML tags and filters non-banking noise',
@@ -751,4 +771,60 @@ void main() {
       isTrue,
     );
   });
+
+  test('Repositories return accurate server-style paginated slices and counts',
+      () async {
+    final p1 = await CircularsRepository().fetchCircularsPage(
+      page: 1,
+      pageSize: 5,
+    );
+    final p2 = await CircularsRepository().fetchCircularsPage(
+      page: 2,
+      pageSize: 5,
+    );
+    expect(p1.totalCount, 16);
+    expect(p1.totalPages, 4);
+    expect(p1.items.length, 5);
+    expect(p2.items.length, 5);
+    expect(p1.items.first.id, isNot(p2.items.first.id));
+
+    final newsP1 = await NewsRepository().fetchArticlesPage(
+      page: 1,
+      pageSize: 50,
+    );
+    expect(newsP1.totalCount, 7);
+    expect(newsP1.totalPages, 1);
+    expect(newsP1.items.length, 7);
+  });
+
+  testWidgets(
+    'Circulars and News tabs render 50/100/200 page size selector and floating pagination bar',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const ProviderScope(child: BankingPulseApp()));
+      await tester.pumpAndSettle();
+
+      // Circulars tab
+      await tester.tap(find.text('Circulars'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('50'), findsOneWidget);
+      expect(find.text('100'), findsOneWidget);
+      expect(find.text('200'), findsOneWidget);
+      expect(find.text('Prev'), findsOneWidget);
+      expect(find.text('Page 1 of 1'), findsOneWidget);
+      expect(find.text('Next'), findsOneWidget);
+
+      await tester.tap(find.text('100'));
+      await tester.pumpAndSettle();
+
+      // News tab
+      await tester.tap(find.text('News'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('50'), findsOneWidget);
+      expect(find.text('100'), findsOneWidget);
+      expect(find.text('200'), findsOneWidget);
+      expect(find.text('Page 1 of 1'), findsOneWidget);
+    },
+  );
 }

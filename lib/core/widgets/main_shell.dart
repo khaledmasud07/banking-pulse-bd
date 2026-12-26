@@ -68,7 +68,7 @@ class _MainShellState extends ConsumerState<MainShell>
       body: Stack(
         children: [
           AnimatedSwitcher(
-            duration: const Duration(milliseconds: 280),
+            duration: const Duration(milliseconds: 300),
             switchInCurve: Curves.easeOutExpo,
             switchOutCurve: Curves.easeInCubic,
             transitionBuilder: (child, animation) {
@@ -76,7 +76,7 @@ class _MainShellState extends ConsumerState<MainShell>
                 opacity: animation,
                 child: SlideTransition(
                   position: Tween<Offset>(
-                    begin: const Offset(0.025, 0),
+                    begin: const Offset(0.03, 0),
                     end: Offset.zero,
                   ).animate(animation),
                   child: child,

@@ -1,6 +1,7 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../features/circulars/models/circular_model.dart';
 import '../../features/saved/providers/offline_cache_provider.dart';
@@ -32,8 +33,17 @@ class _SettingsSheetBody extends ConsumerStatefulWidget {
 
 class _SettingsSheetBodyState extends ConsumerState<_SettingsSheetBody> {
   final TextEditingController _keywordController = TextEditingController();
+  late final Future<PackageInfo?> _packageInfoFuture = _loadPackageInfo();
 
   static const List<String> _suggestedKeywords = ['NPL', 'LC', 'SME', 'Repo'];
+
+  Future<PackageInfo?> _loadPackageInfo() async {
+    try {
+      return await PackageInfo.fromPlatform();
+    } catch (_) {
+      return null;
+    }
+  }
 
   @override
   void dispose() {
@@ -705,6 +715,28 @@ class _SettingsSheetBodyState extends ConsumerState<_SettingsSheetBody> {
                 ),
               ],
             ),
+          ),
+
+          const SizedBox(height: 18),
+
+          FutureBuilder<PackageInfo?>(
+            future: _packageInfoFuture,
+            builder: (context, snapshot) {
+              final info = snapshot.data;
+              final versionLabel = info != null
+                  ? 'BB Pulse · v${info.version} (Build ${info.buildNumber})'
+                  : 'BB Pulse · Official Release Build';
+              return Center(
+                child: Text(
+                  versionLabel,
+                  style: AppTextStyles.caption(brightness).copyWith(
+                    color: AppColors.textTertiary(brightness),
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              );
+            },
           ),
         ],
       ),
