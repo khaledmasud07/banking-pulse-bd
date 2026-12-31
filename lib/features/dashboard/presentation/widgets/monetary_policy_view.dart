@@ -44,7 +44,7 @@ class _MonetaryPolicyViewState extends ConsumerState<MonetaryPolicyView> {
 
   CircularModel _asMpsCircular(MonetaryPolicyStatement mps) {
     return CircularModel(
-      id: 'mps_${mps.cycleKey}_v2',
+      id: 'mps_${mps.cycleKey}_v3',
       circularNumber: 'বাংলাদেশ ব্যাংক MPS · ${mps.label}',
       department: BbDepartment.brpd,
       title: 'মুদ্রানীতি বিবৃতি (MPS) — ${_bnCycleMonths(mps)}',
@@ -64,15 +64,14 @@ class _MonetaryPolicyViewState extends ConsumerState<MonetaryPolicyView> {
   }
 
   void _openOfficialMps(MonetaryPolicyStatement mps) {
-    final url = mps.pdfUrl;
-    if (url != null && url.toLowerCase().contains('.pdf')) {
+    final url = mps.pdfUrl?.trim();
+    if (url != null && url.isNotEmpty) {
       pushPdfViewer(context, _asMpsCircular(mps));
     } else {
       pushPortalWebView(
         context,
         title: 'বাংলাদেশ ব্যাংক MPS (${mps.label})',
-        url: url ??
-            'https://www.bb.org.bd/en/index.php/monetaryactivity/monetarypolicy',
+        url: 'https://www.bb.org.bd/en/index.php/monetaryactivity/monetarypolicy',
       );
     }
   }

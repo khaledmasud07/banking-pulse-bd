@@ -20,6 +20,7 @@ import 'package:banking_pulse_bd/features/news/presentation/news_reader_screen.d
 import 'package:banking_pulse_bd/features/pdf_viewer/models/pdf_annotation_models.dart';
 import 'package:banking_pulse_bd/features/pdf_viewer/presentation/pdf_viewer_screen.dart';
 import 'package:banking_pulse_bd/features/pdf_viewer/providers/pdf_annotations_provider.dart';
+import 'package:banking_pulse_bd/features/saved/presentation/bank_holiday_screen.dart';
 import 'package:banking_pulse_bd/features/saved/presentation/saved_screen.dart';
 import 'package:banking_pulse_bd/features/saved/models/deadline_item_model.dart';
 import 'package:banking_pulse_bd/features/saved/models/offline_circular_model.dart';
@@ -1041,12 +1042,12 @@ void main() {
 
       // Creator Profile Card is immediately visible at the top of More tab
       expect(find.byType(Image), findsWidgets);
-      expect(find.text('ABOUT CREATOR'), findsOneWidget);
+      expect(find.text('CREATOR & DEVELOPER'), findsOneWidget);
       expect(find.text('Md. Khaled Masud'), findsOneWidget);
       expect(find.text('Assistant Director'), findsOneWidget);
       expect(find.text('Bangladesh Bank'), findsOneWidget);
 
-      final creatorTop = tester.getTopLeft(find.text('ABOUT CREATOR')).dy;
+      final creatorTop = tester.getTopLeft(find.text('CREATOR & DEVELOPER')).dy;
       final bookmarksTop = tester.getTopLeft(find.text('Bookmarks')).dy;
       expect(creatorTop, lessThan(bookmarksTop));
 
@@ -1056,9 +1057,39 @@ void main() {
 
       expect(find.text('NEXT UPCOMING HOLIDAY'), findsOneWidget);
       expect(find.text('Upcoming'), findsOneWidget);
+      expect(find.text('Previous'), findsOneWidget);
       expect(find.text('National'), findsOneWidget);
       expect(find.text('Religious'), findsOneWidget);
       expect(find.text('Long Weekend!'), findsWidgets);
+      expect(find.text('Moon Sighting'), findsWidgets);
+
+      final holidayScrollable = find
+          .descendant(
+            of: find.byType(BankHolidayScreen),
+            matching: find.byWidgetPredicate(
+              (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+            ),
+          )
+          .first;
+      await tester.scrollUntilVisible(
+        find.text('* Marked holidays are subject to moon sighting.'),
+        250,
+        scrollable: holidayScrollable,
+      );
+      expect(
+        find.text('* Marked holidays are subject to moon sighting.'),
+        findsOneWidget,
+      );
+
+      // Scroll back up to filter chips and switch to Previous tab
+      await tester.scrollUntilVisible(
+        find.text('Previous'),
+        -250,
+        scrollable: holidayScrollable,
+      );
+      await tester.tap(find.text('Previous'));
+      await tester.pumpAndSettle();
+      expect(find.text('Christmas Day'), findsOneWidget);
       await tester.tap(find.byIcon(CupertinoIcons.back));
       await tester.pumpAndSettle();
 
@@ -1194,6 +1225,10 @@ void main() {
       expect(mps.first.cycleKey, 'h1_fy27');
       expect(mps.first.targets.length, 6);
       expect(mps.first.directives.length, 4);
+      for (final statement in mps) {
+        expect(statement.pdfUrl, contains('supabase.co/storage/v1/object/public/policy_pdfs/'));
+        expect(statement.pdfUrl, isNot(contains('bb.org.bd')));
+      }
 
       expect(budgets.length, 2);
       expect(budgets.first.fyKey, 'fy_2026_27');

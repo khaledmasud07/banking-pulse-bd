@@ -287,16 +287,52 @@ def _extract_nested_pdf_url(html: str, base_url: str) -> str | None:
     return _normalize_url(m.group(0)) if m else None
 
 
-def _download_pdf_to_tmp(http_client: httpx.Client, pdf_url: str, name: str) -> Path:
+def _download_headers_for(url: str) -> dict[str, str]:
+    lower = url.lower()
+    referer = (
+        "https://mof.gov.bd/"
+        if ("mof.gov.bd" in lower or "oraclecloud" in lower)
+        else "https://www.bb.org.bd/"
+    )
+    return {
+        "User-Agent": (
+            "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+        ),
+        "Accept": "application/pdf,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "en-US,en;q=0.9,bn;q=0.8",
+        "Referer": referer,
+    }
+
+
+def _download_pdf_to_tmp(
+    http_client: httpx.Client,
+    pdf_url: str,
+    name: str,
+    *,
+    min_bytes: int = 100 * 1024,
+) -> Path:
     tmp_path = Path(tempfile.gettempdir()) / name
     current_url = pdf_url
     for _ in range(3):
-        resp = http_client.get(current_url, timeout=60.0)
+        resp = http_client.get(
+            current_url,
+            headers=_download_headers_for(current_url),
+            timeout=60.0,
+        )
         resp.raise_for_status()
-        # Strictly verify actual binary %PDF- magic header (never upload HTML wrappers)
+        # Strictly verify actual binary %PDF- magic header and > 100 KB size
         if resp.content.lstrip()[:5] == b"%PDF-":
+            if len(resp.content) <= min_bytes:
+                raise ValueError(
+                    f"PDF smaller than expected ({len(resp.content)} bytes <= {min_bytes}): {current_url}"
+                )
             tmp_path.write_bytes(resp.content)
-            logger.info("Verified binary %%PDF- (%d KB) saved to %s", len(resp.content) // 1024, tmp_path)
+            logger.info(
+                "Verified binary %%PDF- (%d KB) saved to %s",
+                len(resp.content) // 1024,
+                tmp_path,
+            )
             return tmp_path
 
         content_type = resp.headers.get("content-type", "").lower()
@@ -308,6 +344,68 @@ def _download_pdf_to_tmp(http_client: httpx.Client, pdf_url: str, name: str) -> 
                 continue
         raise ValueError(f"URL did not return binary %%PDF- magic bytes: {current_url}")
     raise ValueError(f"Exceeded HTML unwrap depth without finding binary %%PDF-: {pdf_url}")
+
+
+def _verify_public_storage_pdf(http_client: httpx.Client, public_url: str) -> None:
+    resp = http_client.get(public_url, timeout=20.0)
+    if resp.status_code != 200 or resp.content.lstrip()[:5] != b"%PDF-":
+        raise RuntimeError(
+            f"Storage verification failed for {public_url}: HTTP {resp.status_code}"
+        )
+    logger.info(
+        "Verified live Supabase Storage PDF: HTTP %d (%d KB, %s)",
+        resp.status_code,
+        len(resp.content) // 1024,
+        resp.headers.get("content-type", "application/pdf"),
+    )
+
+
+def _mirror_unmirrored_mps_rows(
+    *,
+    http_client: httpx.Client,
+    supabase: Client,
+    existing_rows: list[dict],
+) -> None:
+    """Backfill Supabase Storage mirror for any MPS row still pointing to bb.org.bd."""
+    for row in existing_rows:
+        curr_pdf = (row.get("pdf_url") or "").strip()
+        src_url = (row.get("source_url") or curr_pdf).strip()
+        if POLICY_STORAGE_BUCKET in curr_pdf or not src_url.startswith("http"):
+            continue
+        cycle_slug = _safe_slug(row["cycle_key"])
+        obj_names: tuple[str, ...] = (
+            ("mps_latest.pdf", f"mps_{cycle_slug}.pdf")
+            if row.get("is_latest")
+            else (f"mps_{cycle_slug}.pdf",)
+        )
+        tmp_mirror: Path | None = None
+        try:
+            tmp_mirror = _download_pdf_to_tmp(
+                http_client, src_url, f"bb_mps_{cycle_slug}.pdf"
+            )
+            mirrored = _mirror_pdf_to_storage(supabase, tmp_mirror, obj_names)
+            if mirrored:
+                _verify_public_storage_pdf(http_client, mirrored)
+                supabase.table("monetary_policy_statements").update(
+                    {
+                        "pdf_url": mirrored,
+                        "source_url": src_url,
+                        "updated_at": datetime.now(timezone.utc).isoformat(),
+                    }
+                ).eq("cycle_key", row["cycle_key"]).execute()
+                logger.info(
+                    "Backfill-mirrored MPS '%s' -> %s", row["cycle_key"], mirrored
+                )
+        except Exception as exc:
+            logger.warning(
+                "Could not mirror existing MPS '%s' (%s): %s",
+                row["cycle_key"],
+                src_url,
+                exc,
+            )
+        finally:
+            if tmp_mirror and tmp_mirror.exists():
+                tmp_mirror.unlink(missing_ok=True)
 
 
 def _extract_pdf_text(pdf_path: Path, max_chars: int = 85000) -> str:
@@ -614,11 +712,17 @@ def sync_monetary_policy(
     if supabase is not None:
         existing_rows = (
             supabase.table("monetary_policy_statements")
-            .select("cycle_key, pdf_url, source_url, display_order")
+            .select("cycle_key, pdf_url, source_url, display_order, is_latest")
             .execute()
             .data
             or []
         )
+        if not dry_run:
+            _mirror_unmirrored_mps_rows(
+                http_client=http_client,
+                supabase=supabase,
+                existing_rows=existing_rows,
+            )
         known_urls = {
             _normalize_url(url)
             for r in existing_rows
@@ -626,58 +730,10 @@ def sync_monetary_policy(
             if isinstance(url, str) and url.strip()
         }
         if _normalize_url(source_pdf_url) in known_urls:
-            # Ensure older seeded BB row also has a reliable Storage mirror URL if missing
-            matched = next(
-                (
-                    r
-                    for r in existing_rows
-                    if _normalize_url(r.get("source_url") or "")
-                    == _normalize_url(source_pdf_url)
-                    or _normalize_url(r.get("pdf_url") or "")
-                    == _normalize_url(source_pdf_url)
-                ),
-                None,
+            logger.info(
+                "MPS pdf_url already synced in Supabase (%s) — skipping Gemini AI.",
+                source_pdf_url,
             )
-            already_mirrored = (
-                matched is not None
-                and isinstance(matched.get("pdf_url"), str)
-                and POLICY_STORAGE_BUCKET in matched["pdf_url"]
-            )
-            if already_mirrored or dry_run:
-                logger.info(
-                    "MPS pdf_url already synced in Supabase (%s) — skipping Gemini AI.",
-                    source_pdf_url,
-                )
-                return False
-
-            # Mirror only the PDF bytes to Supabase Storage (ZERO Gemini API calls).
-            tmp_mirror: Path | None = None
-            try:
-                tmp_mirror = _download_pdf_to_tmp(
-                    http_client, source_pdf_url, "bb_mps_mirror.pdf"
-                )
-                cycle_slug = _safe_slug(matched["cycle_key"]) if matched else "latest"
-                mirrored_url = _mirror_pdf_to_storage(
-                    supabase,
-                    tmp_mirror,
-                    ("mps_latest.pdf", f"mps_{cycle_slug}.pdf"),
-                )
-                if mirrored_url and matched is not None:
-                    supabase.table("monetary_policy_statements").update(
-                        {
-                            "pdf_url": mirrored_url,
-                            "source_url": source_pdf_url,
-                            "updated_at": datetime.now(timezone.utc).isoformat(),
-                        }
-                    ).eq("cycle_key", matched["cycle_key"]).execute()
-                    logger.info(
-                        "Mirrored existing MPS '%s' to Supabase Storage (%s) without Gemini call.",
-                        matched["cycle_key"],
-                        mirrored_url,
-                    )
-            finally:
-                if tmp_mirror and tmp_mirror.exists():
-                    tmp_mirror.unlink(missing_ok=True)
             return False
 
     if dry_run:
@@ -707,6 +763,8 @@ def sync_monetary_policy(
                 tmp_pdf,
                 ("mps_latest.pdf", f"mps_{cycle_key}.pdf"),
             )
+            if mirrored_url:
+                _verify_public_storage_pdf(http_client, mirrored_url)
     finally:
         if tmp_pdf and tmp_pdf.exists():
             tmp_pdf.unlink(missing_ok=True)

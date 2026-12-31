@@ -13,8 +13,9 @@ import '../../../core/widgets/ios_toast.dart';
 enum _HolidayKind { national, religious, bankHoliday }
 
 enum _HolidayFilter {
-  all('All'),
   upcoming('Upcoming'),
+  previous('Previous'),
+  all('All'),
   national('National'),
   religious('Religious'),
   bankHoliday('Bank Holiday');
@@ -58,7 +59,7 @@ class BankHolidayScreen extends StatefulWidget {
 }
 
 class _BankHolidayScreenState extends State<BankHolidayScreen> {
-  _HolidayFilter _filter = _HolidayFilter.all;
+  _HolidayFilter _filter = _HolidayFilter.upcoming;
   String? _expandedId;
   int? _selectedMonth;
   final Map<int, GlobalKey> _monthKeys = {};
@@ -413,22 +414,30 @@ class _BankHolidayScreenState extends State<BankHolidayScreen> {
     final activeYear =
         upcomingList.isNotEmpty ? upcomingList.first.date.year : 2026;
 
-    final filteredHolidays = _holidays.where((h) {
+    final filteredList = _holidays.where((h) {
       if (_filter == _HolidayFilter.upcoming) {
         return !h.date.isBefore(today);
+      }
+      if (_filter == _HolidayFilter.previous) {
+        return h.date.isBefore(today);
       }
       if (h.date.year != activeYear) return false;
       return switch (_filter) {
         _HolidayFilter.all => true,
         _HolidayFilter.upcoming => true,
+        _HolidayFilter.previous => true,
         _HolidayFilter.national => h.kind == _HolidayKind.national,
         _HolidayFilter.religious => h.kind == _HolidayKind.religious,
         _HolidayFilter.bankHoliday => h.kind == _HolidayKind.bankHoliday,
       };
-    }).toList(growable: false);
+    }).toList();
+
+    if (_filter == _HolidayFilter.previous) {
+      filteredList.sort((a, b) => b.date.compareTo(a.date));
+    }
 
     final grouped = <int, List<_BankHolidayItem>>{};
-    for (final h in filteredHolidays) {
+    for (final h in filteredList) {
       final key = h.date.year * 100 + h.date.month;
       grouped.putIfAbsent(key, () => []).add(h);
       _monthKeys.putIfAbsent(key, GlobalKey.new);
@@ -648,7 +657,8 @@ class _BankHolidayScreenState extends State<BankHolidayScreen> {
                       ),
                       alignment: Alignment.center,
                       child: Text(
-                        _filter == _HolidayFilter.upcoming
+                        (_filter == _HolidayFilter.upcoming ||
+                                _filter == _HolidayFilter.previous)
                             ? '${_shortMonths[monthIdx]} \'${yr % 100}'
                             : _shortMonths[monthIdx],
                         style: AppTextStyles.caption(brightness).copyWith(
@@ -709,6 +719,7 @@ class _BankHolidayScreenState extends State<BankHolidayScreen> {
                         shortMonth: _shortMonths[(entry.key % 100) - 1],
                         weekday: _weekdays[entry.value[i].date.weekday - 1],
                         isPast: entry.value[i].date.isBefore(today),
+                        dimPastRow: _filter != _HolidayFilter.previous,
                         isNext: entry.value[i].id == nextHoliday.id,
                         isExpanded: _expandedId == entry.value[i].id,
                         onTap: () {
@@ -736,7 +747,7 @@ class _BankHolidayScreenState extends State<BankHolidayScreen> {
 
           Center(
             child: Text(
-              '* Subject to moon sighting / official Bangladesh Bank DOS circular',
+              '* Marked holidays are subject to moon sighting.',
               textAlign: TextAlign.center,
               style: AppTextStyles.caption(brightness).copyWith(
                 fontSize: 11,
@@ -784,6 +795,7 @@ class _InteractiveHolidayRow extends StatelessWidget {
     required this.shortMonth,
     required this.weekday,
     required this.isPast,
+    required this.dimPastRow,
     required this.isNext,
     required this.isExpanded,
     required this.onTap,
@@ -794,6 +806,7 @@ class _InteractiveHolidayRow extends StatelessWidget {
   final String shortMonth;
   final String weekday;
   final bool isPast;
+  final bool dimPastRow;
   final bool isNext;
   final bool isExpanded;
   final VoidCallback onTap;
@@ -802,12 +815,15 @@ class _InteractiveHolidayRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final brightness = Theme.of(context).brightness;
+    final isDark = brightness == Brightness.dark;
     final emerald = AppColors.brandEmerald(brightness);
     final accent = AppColors.accent(brightness);
     final badgeTint = isNext ? emerald : accent;
+    final moonTint =
+        isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309);
 
     return Opacity(
-      opacity: isPast ? 0.52 : 1.0,
+      opacity: (isPast && dimPastRow) ? 0.72 : 1.0,
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(18),
@@ -869,12 +885,55 @@ class _InteractiveHolidayRow extends StatelessWidget {
                             ],
                           ],
                         ),
-                        const SizedBox(height: 2),
-                        Text(
-                          '$weekday · ${item.category}${item.isMoonSighting ? ' · *Moon-sighting' : ''}',
-                          style: AppTextStyles.caption(brightness).copyWith(
-                            color: AppColors.textSecondary(brightness),
-                          ),
+                        const SizedBox(height: 3),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              '$weekday · ${item.category}',
+                              style: AppTextStyles.caption(brightness).copyWith(
+                                color: AppColors.textSecondary(brightness),
+                              ),
+                            ),
+                            if (item.isMoonSighting)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: moonTint.withValues(
+                                    alpha: isDark ? 0.16 : 0.10,
+                                  ),
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(
+                                    color: moonTint.withValues(alpha: 0.30),
+                                    width: 0.6,
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      CupertinoIcons.moon_stars_fill,
+                                      size: 10,
+                                      color: moonTint,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      'Moon Sighting',
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w700,
+                                        color: moonTint,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ],
                         ),
                       ],
                     ),

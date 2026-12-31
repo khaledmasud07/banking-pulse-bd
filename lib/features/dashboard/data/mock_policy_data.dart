@@ -9,7 +9,8 @@ abstract final class MockPolicyData {
       label: 'H1 FY27',
       periodMonths: 'Jul–Dec 2026',
       publishedDate: '27 Jul 2026',
-      pdfUrl: 'https://www.bb.org.bd/monetaryactivity/mps/mps_h1fy27_new.pdf',
+      pdfUrl:
+          'https://ovulqiuwikzcmzphhpxo.supabase.co/storage/v1/object/public/policy_pdfs/mps_latest.pdf',
       repoRate: 10.00,
       sdfRate: 8.50,
       slfRate: 11.50,
@@ -201,7 +202,8 @@ abstract final class MockPolicyData {
       label: 'H2 FY26',
       periodMonths: 'Jan–Jun 2026',
       publishedDate: '29 Jan 2026',
-      pdfUrl: 'https://www.bb.org.bd/monetaryactivity/mps/mps_h2fy26.pdf',
+      pdfUrl:
+          'https://ovulqiuwikzcmzphhpxo.supabase.co/storage/v1/object/public/policy_pdfs/mps_h2fy26.pdf',
       repoRate: 10.00,
       sdfRate: 8.50,
       slfRate: 11.50,
@@ -329,7 +331,8 @@ abstract final class MockPolicyData {
       label: 'H1 FY26',
       periodMonths: 'Jul–Dec 2025',
       publishedDate: '31 Jul 2025',
-      pdfUrl: 'https://www.bb.org.bd/monetaryactivity/mps/mps_h1fy26.pdf',
+      pdfUrl:
+          'https://ovulqiuwikzcmzphhpxo.supabase.co/storage/v1/object/public/policy_pdfs/mps_h1fy26.pdf',
       repoRate: 9.50,
       sdfRate: 8.00,
       slfRate: 11.00,

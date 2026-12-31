@@ -254,7 +254,10 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
       _downloadProgress = null;
       _remoteErrorReason = err;
     });
+    final isDirectPdfUrl = remoteUrl.toLowerCase().contains('.pdf') ||
+        remoteUrl.contains('supabase.co/storage');
     if (saved == null &&
+        !isDirectPdfUrl &&
         OfflineCacheService.isConnectionOrWafFailure(err) &&
         remoteUrl.contains('bb.org.bd')) {
       _activateWebViewFallback(remoteUrl);
@@ -641,8 +644,11 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
         onDocumentLoadFailed: (details) {
           if (!mounted) return;
           final msg = details.description;
-          if (OfflineCacheService.isConnectionOrWafFailure(msg) ||
-              remoteUrl.contains('bb.org.bd')) {
+          final isDirectPdfUrl = remoteUrl.toLowerCase().contains('.pdf') ||
+              remoteUrl.contains('supabase.co/storage');
+          if (!isDirectPdfUrl &&
+              (OfflineCacheService.isConnectionOrWafFailure(msg) ||
+                  remoteUrl.contains('bb.org.bd'))) {
             setState(() {
               _networkLoadFailed = true;
               _remoteErrorReason ??= msg;

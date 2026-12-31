@@ -14,7 +14,7 @@ class PolicyRepository {
 
   final SupabaseClient? _overrideClient;
 
-  static const String _mpsCacheKey = 'cached_mps_statements_v2';
+  static const String _mpsCacheKey = 'cached_mps_statements_v3';
   static const String _fiscalCacheKey = 'cached_fiscal_budgets_v2';
 
   SupabaseClient? get _client => _overrideClient ?? SupabaseConfig.clientOrNull;

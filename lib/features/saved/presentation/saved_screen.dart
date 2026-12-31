@@ -518,161 +518,151 @@ class _CreatorDetailsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = brightness == Brightness.dark;
-    final accent = AppColors.accent(brightness);
     final emerald = AppColors.brandEmerald(brightness);
+    final hairlineBorder = Color.lerp(
+      emerald,
+      const Color(0xFFD4AF37),
+      0.35,
+    )!
+        .withValues(alpha: isDark ? 0.36 : 0.32);
 
     return GlassContainer(
       borderRadius: BorderRadius.circular(24),
-      blurSigma: 24,
-      padding: const EdgeInsets.all(18),
+      blurSigma: 22,
+      padding: const EdgeInsets.all(20),
       backgroundColor:
-          isDark ? const Color(0xE00A1924) : const Color(0xF5F4FAF8),
-      borderColor: emerald.withValues(alpha: isDark ? 0.42 : 0.28),
+          isDark ? const Color(0xEB181C22) : const Color(0xFAFCFCFD),
+      borderColor: hairlineBorder,
       shadows: [
         BoxShadow(
-          color: (isDark ? emerald : Colors.black)
-              .withValues(alpha: isDark ? 0.16 : 0.05),
-          blurRadius: 18,
-          offset: const Offset(0, 6),
-          spreadRadius: -4,
+          color: Colors.black.withValues(alpha: isDark ? 0.24 : 0.05),
+          blurRadius: 16,
+          offset: const Offset(0, 5),
+          spreadRadius: -3,
         ),
       ],
-      child: Stack(
+      child: Row(
         children: [
-          Positioned.fill(
-            child: DecoratedBox(
+          // 64px circle framed by a thin crisp white inner ring + subtle emerald outer ring
+          Container(
+            padding: const EdgeInsets.all(2),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  emerald.withValues(alpha: 0.80),
+                  emerald.withValues(alpha: 0.45),
+                ],
+              ),
+            ),
+            child: Container(
+              padding: const EdgeInsets.all(2),
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(20),
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: isDark
-                      ? [
-                          emerald.withValues(alpha: 0.20),
-                          const Color(0xFF0A2540).withValues(alpha: 0.36),
-                        ]
-                      : [
-                          emerald.withValues(alpha: 0.10),
-                          const Color(0xFF0A2540).withValues(alpha: 0.05),
-                        ],
+                shape: BoxShape.circle,
+                color: isDark ? const Color(0xFF181C22) : Colors.white,
+              ),
+              child: ClipOval(
+                child: Image.asset(
+                  'assets/images/creator_avatar.jpg',
+                  width: 64,
+                  height: 64,
+                  fit: BoxFit.cover,
+                  errorBuilder: (context, _, _) => Container(
+                    width: 64,
+                    height: 64,
+                    color: isDark
+                        ? const Color(0xFF10241D)
+                        : const Color(0xFFF0FAF6),
+                    alignment: Alignment.center,
+                    child: Text(
+                      'KM',
+                      style: AppTextStyles.headline(brightness).copyWith(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
+                        color: emerald,
+                        letterSpacing: 0.4,
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),
           ),
-          Row(
-            children: [
-              // Circular real photo avatar with crisp accent ring + KM fallback
-              Container(
-                padding: const EdgeInsets.all(2.5),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [emerald, accent],
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: emerald.withValues(alpha: isDark ? 0.12 : 0.10),
-                      blurRadius: 8,
-                      spreadRadius: 0,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
-                ),
-                child: ClipOval(
-                  child: Image.asset(
-                    'assets/images/creator_avatar.jpg',
-                    width: 58,
-                    height: 58,
-                    fit: BoxFit.cover,
-                    errorBuilder: (context, _, _) => Container(
-                      width: 58,
-                      height: 58,
-                      color: isDark
-                          ? const Color(0xFF10241D)
-                          : const Color(0xFFF0FAF6),
-                      alignment: Alignment.center,
-                      child: Text(
-                        'KM',
-                        style: AppTextStyles.headline(brightness).copyWith(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                          color: emerald,
-                          letterSpacing: 0.4,
-                        ),
-                      ),
-                    ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'CREATOR & DEVELOPER',
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.2,
+                    color: isDark
+                        ? emerald.withValues(alpha: 0.90)
+                        : const Color(0xFF3F6B5D),
                   ),
                 ),
-              ),
-              const SizedBox(width: 15),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'ABOUT CREATOR',
-                      style: AppTextStyles.categoryTag(brightness).copyWith(
+                const SizedBox(height: 5),
+                Text(
+                  'Md. Khaled Masud',
+                  style: AppTextStyles.title2(brightness).copyWith(
+                    fontSize: 19,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: -0.35,
+                    color: isDark
+                        ? const Color(0xFFF9FAFB)
+                        : const Color(0xFF111827),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Assistant Director',
+                  style: AppTextStyles.subheadline(brightness).copyWith(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.textSecondary(brightness),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4.5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: emerald.withValues(alpha: isDark ? 0.16 : 0.08),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: emerald.withValues(alpha: isDark ? 0.30 : 0.18),
+                      width: 0.7,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        CupertinoIcons.building_2_fill,
+                        size: 11.5,
                         color: emerald,
-                        letterSpacing: 0.75,
                       ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Md. Khaled Masud',
-                      style: AppTextStyles.title2(brightness).copyWith(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.3,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'Assistant Director',
-                      style: AppTextStyles.subheadline(brightness).copyWith(
-                        color: AppColors.textSecondary(brightness),
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4.5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: emerald.withValues(alpha: isDark ? 0.24 : 0.12),
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(
-                          color: emerald.withValues(alpha: isDark ? 0.40 : 0.24),
-                          width: 0.8,
+                      const SizedBox(width: 5),
+                      Text(
+                        'Bangladesh Bank',
+                        style: AppTextStyles.caption(brightness).copyWith(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: emerald,
                         ),
                       ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            CupertinoIcons.building_2_fill,
-                            size: 11.5,
-                            color: emerald,
-                          ),
-                          const SizedBox(width: 5),
-                          Text(
-                            'Bangladesh Bank',
-                            style: AppTextStyles.caption(brightness).copyWith(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: emerald,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),
