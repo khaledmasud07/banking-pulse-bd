@@ -212,29 +212,29 @@ class _CircularsScreenState extends ConsumerState<CircularsScreen>
                                       end: Alignment.bottomRight,
                                       colors: isDark
                                           ? [
-                                              glowColor.withValues(alpha: 0.28),
-                                              glowColor.withValues(alpha: 0.14),
+                                              glowColor.withValues(alpha: 0.17),
+                                              glowColor.withValues(alpha: 0.08),
                                             ]
                                           : [
                                               Colors.white,
-                                              glowColor.withValues(alpha: 0.10),
+                                              glowColor.withValues(alpha: 0.06),
                                             ],
                                     ),
                                     borderRadius: BorderRadius.circular(11),
                                     border: Border.all(
                                       color: glowColor.withValues(
-                                        alpha: isDark ? 0.52 : 0.36,
+                                        alpha: isDark ? 0.34 : 0.24,
                                       ),
                                       width: 0.8,
                                     ),
                                     boxShadow: [
                                       BoxShadow(
                                         color: glowColor.withValues(
-                                          alpha: isDark ? 0.24 : 0.20,
+                                          alpha: isDark ? 0.12 : 0.10,
                                         ),
-                                        blurRadius: 11,
-                                        spreadRadius: 0.4,
-                                        offset: const Offset(0, 2),
+                                        blurRadius: 8,
+                                        spreadRadius: 0,
+                                        offset: const Offset(0, 1.5),
                                       ),
                                     ],
                                   ),
@@ -341,11 +341,11 @@ class _CircularsScreenState extends ConsumerState<CircularsScreen>
                                 ? [
                                     BoxShadow(
                                       color: chipColor.withValues(
-                                        alpha: isDark ? 0.34 : 0.24,
+                                        alpha: isDark ? 0.12 : 0.10,
                                       ),
-                                      blurRadius: 10,
-                                      spreadRadius: 0.3,
-                                      offset: const Offset(0, 2),
+                                      blurRadius: 7,
+                                      spreadRadius: 0,
+                                      offset: const Offset(0, 1.5),
                                     ),
                                   ]
                                 : const [],

@@ -253,10 +253,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                         boxShadow: searchState.filters.hasAny
                             ? [
                                 BoxShadow(
-                                  color: accent.withValues(alpha: 0.26),
-                                  blurRadius: 10,
-                                  spreadRadius: 0.3,
-                                  offset: const Offset(0, 2),
+                                  color: accent.withValues(alpha: 0.11),
+                                  blurRadius: 7,
+                                  spreadRadius: 0,
+                                  offset: const Offset(0, 1.5),
                                 ),
                               ]
                             : const [],
@@ -383,11 +383,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                                                     BoxShadow(
                                                       color: chipColor
                                                           .withValues(
-                                                        alpha: 0.25,
+                                                        alpha: 0.11,
                                                       ),
-                                                      blurRadius: 8,
+                                                      blurRadius: 7,
                                                       offset:
-                                                          const Offset(0, 2),
+                                                          const Offset(0, 1.5),
                                                     ),
                                                   ]
                                                 : const [],

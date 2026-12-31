@@ -134,29 +134,29 @@ class GlassTabBar extends StatelessWidget {
                             end: Alignment.bottomCenter,
                             colors: isDark
                                 ? [
-                                    curColor.withValues(alpha: 0.28),
-                                    curColor.withValues(alpha: 0.12),
+                                    curColor.withValues(alpha: 0.18),
+                                    curColor.withValues(alpha: 0.07),
                                   ]
                                 : [
                                     Colors.white.withValues(alpha: 0.96),
-                                    curColor.withValues(alpha: 0.14),
+                                    curColor.withValues(alpha: 0.07),
                                   ],
                           ),
                           borderRadius: BorderRadius.circular(24),
                           border: Border.all(
                             color: curColor.withValues(
-                              alpha: isDark ? 0.48 : 0.32,
+                              alpha: isDark ? 0.34 : 0.24,
                             ),
                             width: 0.8,
                           ),
                           boxShadow: [
                             BoxShadow(
                               color: curColor.withValues(
-                                alpha: isDark ? 0.24 : 0.20,
+                                alpha: isDark ? 0.12 : 0.10,
                               ),
-                              blurRadius: 12,
-                              spreadRadius: 0.5,
-                              offset: const Offset(0, 2),
+                              blurRadius: 8,
+                              spreadRadius: 0,
+                              offset: const Offset(0, 1.5),
                             ),
                           ],
                         ),

@@ -69,12 +69,56 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
   bool _useWebViewFallback = false;
   WebViewController? _fallbackWebController;
   double _webViewProgress = 0.1;
+  final Set<String> _interceptedPdfUrls = <String>{};
   String? _remoteErrorReason;
   double? _downloadProgress;
   HighlightPaletteColor _selectedColor = HighlightPaletteColor.yellow;
 
   static bool get _isTestBinding =>
       WidgetsBinding.instance.runtimeType.toString().contains('Test');
+
+  Future<void> _loadInterceptedPdf(String rawUrl) async {
+    final cleanUrl = OfflineCacheService.sanitizePdfUrl(rawUrl);
+    if (!mounted ||
+        cleanUrl.isEmpty ||
+        !_interceptedPdfUrls.add(cleanUrl)) {
+      return;
+    }
+
+    setState(() {
+      _useWebViewFallback = false;
+      _networkLoadFailed = false;
+      _isStreamingPdf = true;
+      _remoteErrorReason = null;
+      _downloadProgress = 0.1;
+    });
+
+    final saved = await ref.read(offlineCacheProvider.notifier).cacheCircular(
+      widget.circular,
+      remoteUrl: cleanUrl,
+      onProgress: (p) {
+        if (!mounted) return;
+        setState(() => _downloadProgress = p.clamp(0.05, 1.0));
+      },
+    );
+
+    if (!mounted) return;
+    if (saved != null) {
+      setState(() {
+        _isStreamingPdf = false;
+        _downloadProgress = null;
+        _useWebViewFallback = false;
+      });
+    } else {
+      final err = ref.read(offlineCacheProvider).errorFor(widget.circular.id);
+      setState(() {
+        _isStreamingPdf = false;
+        _downloadProgress = null;
+        _remoteErrorReason = err;
+        _useWebViewFallback = _fallbackWebController != null;
+      });
+    }
+  }
 
   void _activateWebViewFallback(String targetUrl) {
     if (_isTestBinding || !mounted) return;
@@ -85,13 +129,56 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
         ? 'https://www.bb.org.bd/en/index.php/monetaryactivity/monetarypolicy'
         : cleanUrl;
 
-    final controller = WebViewController()
+    late final WebViewController controller;
+    controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setNavigationDelegate(
         NavigationDelegate(
           onProgress: (p) {
             if (!mounted) return;
             setState(() => _webViewProgress = (p / 100).clamp(0.05, 1.0));
+          },
+          onNavigationRequest: (request) {
+            final nextUrl = request.url.trim();
+            if (nextUrl.toLowerCase().contains('.pdf') &&
+                !_interceptedPdfUrls.contains(
+                  OfflineCacheService.sanitizePdfUrl(nextUrl),
+                )) {
+              _loadInterceptedPdf(nextUrl);
+              return NavigationDecision.prevent;
+            }
+            return NavigationDecision.navigate;
+          },
+          onPageFinished: (loadedUrl) async {
+            if (!mounted) return;
+            try {
+              final rawResult = await controller.runJavaScriptReturningResult(
+                """
+                (function() {
+                  var el = document.querySelector('iframe[src*=".pdf"], embed[src*=".pdf"], object[data*=".pdf"]');
+                  if (el) return el.src || el.data || '';
+                  var links = document.querySelectorAll('a[href*=".pdf"]');
+                  for (var i = 0; i < links.length; i++) {
+                    if (links[i].href && links[i].href.toLowerCase().indexOf('mps') !== -1) {
+                      return links[i].href;
+                    }
+                  }
+                  return '';
+                })();
+                """,
+              );
+              final extracted =
+                  rawResult.toString().replaceAll('"', '').trim();
+              if (extracted.startsWith('http') &&
+                  extracted.toLowerCase().contains('.pdf') &&
+                  !_interceptedPdfUrls.contains(
+                    OfflineCacheService.sanitizePdfUrl(extracted),
+                  )) {
+                await _loadInterceptedPdf(extracted);
+              }
+            } catch (_) {
+              // Keep WebView visible if DOM probe returns nothing.
+            }
           },
         ),
       )

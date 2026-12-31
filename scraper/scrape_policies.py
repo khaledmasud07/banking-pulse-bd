@@ -266,16 +266,48 @@ def _mirror_pdf_to_storage(
     return primary_url
 
 
+def _extract_nested_pdf_url(html: str, base_url: str) -> str | None:
+    """Parse `<iframe src>`, `<embed src>`, `<a href>`, or `loadPDFDynamically` for a direct PDF."""
+    soup = BeautifulSoup(html, "lxml")
+    for tag_name, attr in (("iframe", "src"), ("embed", "src"), ("object", "data"), ("a", "href")):
+        for el in soup.find_all(tag_name):
+            val = (el.get(attr) or "").strip()
+            if ".pdf" in val.lower():
+                return _normalize_url(urljoin(base_url, val))
+            if tag_name == "a":
+                onclick = el.get("onclick") or ""
+                m = re.search(
+                    r"""loadPDFDynamically\(\s*['"]([^'"]+\.pdf)['"]\s*\)""",
+                    onclick,
+                    flags=re.IGNORECASE,
+                )
+                if m:
+                    return _normalize_url(urljoin(base_url, m.group(1)))
+    m = re.search(r"""https?://[^\s"'<>]+\.pdf""", html, flags=re.IGNORECASE)
+    return _normalize_url(m.group(0)) if m else None
+
+
 def _download_pdf_to_tmp(http_client: httpx.Client, pdf_url: str, name: str) -> Path:
     tmp_path = Path(tempfile.gettempdir()) / name
-    resp = http_client.get(pdf_url, timeout=60.0)
-    resp.raise_for_status()
-    content_type = resp.headers.get("content-type", "").lower()
-    if b"%PDF" not in resp.content[:1024] and "pdf" not in content_type:
-        raise ValueError(f"URL did not return a valid PDF: {pdf_url}")
-    tmp_path.write_bytes(resp.content)
-    logger.info("Downloaded %d KB to %s", len(resp.content) // 1024, tmp_path)
-    return tmp_path
+    current_url = pdf_url
+    for _ in range(3):
+        resp = http_client.get(current_url, timeout=60.0)
+        resp.raise_for_status()
+        # Strictly verify actual binary %PDF- magic header (never upload HTML wrappers)
+        if resp.content.lstrip()[:5] == b"%PDF-":
+            tmp_path.write_bytes(resp.content)
+            logger.info("Verified binary %%PDF- (%d KB) saved to %s", len(resp.content) // 1024, tmp_path)
+            return tmp_path
+
+        content_type = resp.headers.get("content-type", "").lower()
+        if "html" in content_type or b"<html" in resp.content[:1024].lower():
+            nested = _extract_nested_pdf_url(resp.text, str(resp.url))
+            if nested and _normalize_url(nested) != _normalize_url(current_url):
+                logger.info("Unwrapped HTML PDF container %s -> %s", current_url, nested)
+                current_url = nested
+                continue
+        raise ValueError(f"URL did not return binary %%PDF- magic bytes: {current_url}")
+    raise ValueError(f"Exceeded HTML unwrap depth without finding binary %%PDF-: {pdf_url}")
 
 
 def _extract_pdf_text(pdf_path: Path, max_chars: int = 85000) -> str:
@@ -388,6 +420,11 @@ def discover_latest_mps_pdf(http_client: httpx.Client) -> str | None:
                     candidates[abs_url] = score
 
             soup = BeautifulSoup(resp.text, "lxml")
+            for tag_name, attr in (("iframe", "src"), ("embed", "src")):
+                for el in soup.find_all(tag_name):
+                    src = (el.get(attr) or "").strip()
+                    if src:
+                        _push_candidate(src, el.get("title") or "")
             for anchor in soup.find_all("a"):
                 txt = " ".join(anchor.get_text(" ", strip=True).split())
                 parent_txt = " ".join(

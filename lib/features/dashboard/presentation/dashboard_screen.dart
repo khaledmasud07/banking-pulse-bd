@@ -288,6 +288,48 @@ class _ThreeSegmentDashboardSwitcher extends StatelessWidget {
             final segmentWidth = constraints.maxWidth / segments.length;
             return Stack(
               children: [
+                // Subtle tinted card highlight for all 2 unselected tabs
+                Row(
+                  children: [
+                    for (final seg in segments)
+                      Expanded(
+                        child: AnimatedOpacity(
+                          duration: const Duration(milliseconds: 220),
+                          opacity: seg == selected ? 0.0 : 1.0,
+                          child: Container(
+                            margin: const EdgeInsets.symmetric(
+                              horizontal: 2.5,
+                              vertical: 1.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: isDark
+                                  ? Color.lerp(
+                                      Colors.white.withValues(alpha: 0.06),
+                                      _paletteFor(seg, isDark)
+                                          .$1
+                                          .withValues(alpha: 0.08),
+                                      0.35,
+                                    )
+                                  : Color.lerp(
+                                      Colors.white.withValues(alpha: 0.55),
+                                      _paletteFor(seg, isDark)
+                                          .$1
+                                          .withValues(alpha: 0.07),
+                                      0.35,
+                                    ),
+                              borderRadius: BorderRadius.circular(11.5),
+                              border: Border.all(
+                                color: isDark
+                                    ? Colors.white.withValues(alpha: 0.10)
+                                    : Colors.black.withValues(alpha: 0.07),
+                                width: 0.7,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
                 AnimatedPositioned(
                   duration: const Duration(milliseconds: 300),
                   curve: Curves.easeOutExpo,
@@ -304,29 +346,29 @@ class _ThreeSegmentDashboardSwitcher extends StatelessWidget {
                         end: Alignment.bottomRight,
                         colors: isDark
                             ? [
-                                activePrimary.withValues(alpha: 0.28),
-                                activeSecondary.withValues(alpha: 0.14),
+                                activePrimary.withValues(alpha: 0.18),
+                                activeSecondary.withValues(alpha: 0.08),
                               ]
                             : [
                                 Colors.white.withValues(alpha: 0.96),
-                                activeSecondary.withValues(alpha: 0.12),
+                                activeSecondary.withValues(alpha: 0.07),
                               ],
                       ),
                       borderRadius: BorderRadius.circular(13),
                       border: Border.all(
                         color: activePrimary.withValues(
-                          alpha: isDark ? 0.55 : 0.38,
+                          alpha: isDark ? 0.36 : 0.28,
                         ),
                         width: 0.8,
                       ),
                       boxShadow: [
                         BoxShadow(
                           color: activePrimary.withValues(
-                            alpha: isDark ? 0.24 : 0.22,
+                            alpha: isDark ? 0.11 : 0.10,
                           ),
-                          blurRadius: 12,
-                          spreadRadius: 0.5,
-                          offset: const Offset(0, 2),
+                          blurRadius: 8,
+                          spreadRadius: 0,
+                          offset: const Offset(0, 1.5),
                         ),
                       ],
                     ),
@@ -349,10 +391,14 @@ class _ThreeSegmentDashboardSwitcher extends StatelessWidget {
                                 height: 1.18,
                                 fontWeight: seg == selected
                                     ? FontWeight.w700
-                                    : FontWeight.w500,
+                                    : FontWeight.w600,
                                 color: seg == selected
                                     ? _paletteFor(seg, isDark).$1
-                                    : AppColors.textSecondary(brightness),
+                                    : Color.lerp(
+                                        AppColors.textPrimary(brightness),
+                                        _paletteFor(seg, isDark).$1,
+                                        0.24,
+                                      ),
                               ),
                               child: Text(
                                 seg.label,
@@ -431,28 +477,28 @@ class _MonetaryFiscalBody extends ConsumerWidget {
                               end: Alignment.bottomRight,
                               colors: isDark
                                   ? [
-                                      activeColor.withValues(alpha: 0.28),
-                                      activeColor.withValues(alpha: 0.14),
+                                      activeColor.withValues(alpha: 0.18),
+                                      activeColor.withValues(alpha: 0.08),
                                     ]
                                   : [
                                       Colors.white,
-                                      activeColor.withValues(alpha: 0.10),
+                                      activeColor.withValues(alpha: 0.06),
                                     ],
                             ),
                             borderRadius: BorderRadius.circular(10),
                             border: Border.all(
                               color: activeColor.withValues(
-                                alpha: isDark ? 0.52 : 0.34,
+                                alpha: isDark ? 0.36 : 0.26,
                               ),
                               width: 0.8,
                             ),
                             boxShadow: [
                               BoxShadow(
                                 color: activeColor.withValues(
-                                  alpha: isDark ? 0.22 : 0.18,
+                                  alpha: isDark ? 0.11 : 0.09,
                                 ),
-                                blurRadius: 10,
-                                spreadRadius: 0.3,
+                                blurRadius: 8,
+                                spreadRadius: 0,
                                 offset: const Offset(0, 1.5),
                               ),
                             ],

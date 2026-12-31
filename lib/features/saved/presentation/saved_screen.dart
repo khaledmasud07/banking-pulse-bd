@@ -426,21 +426,21 @@ class _GroupedMenuTile extends StatelessWidget {
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                   colors: [
-                    iconColor.withValues(alpha: isDark ? 0.30 : 0.18),
-                    iconColor.withValues(alpha: isDark ? 0.16 : 0.08),
+                    iconColor.withValues(alpha: isDark ? 0.19 : 0.12),
+                    iconColor.withValues(alpha: isDark ? 0.09 : 0.05),
                   ],
                 ),
                 borderRadius: BorderRadius.circular(11),
                 border: Border.all(
-                  color: iconColor.withValues(alpha: isDark ? 0.42 : 0.22),
-                  width: 0.8,
+                  color: iconColor.withValues(alpha: isDark ? 0.28 : 0.16),
+                  width: 0.75,
                 ),
                 boxShadow: [
                   BoxShadow(
-                    color: iconColor.withValues(alpha: isDark ? 0.22 : 0.16),
-                    blurRadius: 10,
-                    spreadRadius: 0.2,
-                    offset: const Offset(0, 2),
+                    color: iconColor.withValues(alpha: isDark ? 0.11 : 0.08),
+                    blurRadius: 7,
+                    spreadRadius: 0,
+                    offset: const Offset(0, 1.5),
                   ),
                 ],
               ),
@@ -573,14 +573,10 @@ class _CreatorDetailsCard extends StatelessWidget {
                   ),
                   boxShadow: [
                     BoxShadow(
-                      color: emerald.withValues(alpha: isDark ? 0.42 : 0.28),
-                      blurRadius: 14,
-                      spreadRadius: 0.5,
-                    ),
-                    BoxShadow(
-                      color: accent.withValues(alpha: isDark ? 0.22 : 0.14),
-                      blurRadius: 16,
-                      offset: const Offset(0, 3),
+                      color: emerald.withValues(alpha: isDark ? 0.12 : 0.10),
+                      blurRadius: 8,
+                      spreadRadius: 0,
+                      offset: const Offset(0, 2),
                     ),
                   ],
                 ),

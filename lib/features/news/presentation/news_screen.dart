@@ -288,11 +288,11 @@ class _NewsScreenState extends ConsumerState<NewsScreen>
                                 ? [
                                     BoxShadow(
                                       color: emerald.withValues(
-                                        alpha: isDark ? 0.30 : 0.22,
+                                        alpha: isDark ? 0.12 : 0.10,
                                       ),
-                                      blurRadius: 10,
-                                      spreadRadius: 0.3,
-                                      offset: const Offset(0, 2),
+                                      blurRadius: 7,
+                                      spreadRadius: 0,
+                                      offset: const Offset(0, 1.5),
                                     ),
                                   ]
                                 : const [],

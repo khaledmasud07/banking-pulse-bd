@@ -76,6 +76,7 @@ class OfflineCacheNotifier extends Notifier<OfflineCacheState> {
 
   Future<OfflineCircularModel?> cacheCircular(
     CircularModel circular, {
+    String? remoteUrl,
     void Function(double progress)? onProgress,
   }) async {
     if (state.isDownloading(circular.id)) return null;
@@ -89,6 +90,7 @@ class OfflineCacheNotifier extends Notifier<OfflineCacheState> {
     final service = ref.read(offlineCacheServiceProvider);
     final entry = await service.cacheCircular(
       circular,
+      remoteUrl: remoteUrl,
       onProgress: onProgress,
     );
 
