@@ -1108,7 +1108,11 @@ void main() {
         300,
         scrollable: savedScrollable,
       );
-      expect(find.text('Send Feedback'), findsOneWidget);
+      expect(find.text('Private'), findsOneWidget);
+      expect(find.text('Suggestion'), findsOneWidget);
+      expect(find.text('Bug Report'), findsOneWidget);
+      expect(find.text('Missing Circular'), findsOneWidget);
+      expect(find.text('Submit Feedback'), findsOneWidget);
       expect(find.text('Copy Email'), findsOneWidget);
       expect(find.text('khaled.masud.bb@gmail.com'), findsOneWidget);
 

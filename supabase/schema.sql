@@ -235,6 +235,25 @@ CREATE POLICY "Users manage own annotations" ON public.user_pdf_annotations
 CREATE POLICY "Users manage own deadlines" ON public.user_deadline_status
   FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
 
+-- 10. PRIVATE USER FEEDBACK (INSERT-only for public clients; server webhook emails creator)
+CREATE TABLE public.user_feedback (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  category TEXT NOT NULL DEFAULT 'Suggestion',
+  message TEXT NOT NULL CHECK (char_length(trim(message)) >= 2),
+  contact_optional TEXT,
+  app_version TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.user_feedback ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.user_feedback FROM anon, authenticated;
+GRANT INSERT ON TABLE public.user_feedback TO anon, authenticated;
+CREATE POLICY "Public insert user feedback only"
+  ON public.user_feedback
+  FOR INSERT
+  TO anon, authenticated
+  WITH CHECK (true);
+
 -- =============================================================================
 -- Quick Setup Notes
 -- =============================================================================

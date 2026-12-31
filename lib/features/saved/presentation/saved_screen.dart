@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../../core/providers/bookmarks_provider.dart';
+import '../../../core/services/supabase_config.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/utils/apk_share_helper.dart';
@@ -30,8 +31,18 @@ class SavedScreen extends ConsumerStatefulWidget {
 class _SavedScreenState extends ConsumerState<SavedScreen>
     with AutomaticKeepAliveClientMixin {
   final TextEditingController _feedbackController = TextEditingController();
+  final TextEditingController _contactController = TextEditingController();
   late final Future<PackageInfo?> _packageInfoFuture = _loadPackageInfo();
   bool _isPreparingApkShare = false;
+  bool _isSubmittingFeedback = false;
+  String _feedbackCategory = _feedbackCategories.first;
+
+  static const List<String> _feedbackCategories = [
+    'Suggestion',
+    'Bug Report',
+    'Missing Circular',
+    'General',
+  ];
 
   static const List<({String title, String subtitle, String url, IconData icon})>
       _officialPortals = [
@@ -75,6 +86,7 @@ class _SavedScreenState extends ConsumerState<SavedScreen>
   @override
   void dispose() {
     _feedbackController.dispose();
+    _contactController.dispose();
     super.dispose();
   }
 
@@ -118,9 +130,10 @@ class _SavedScreenState extends ConsumerState<SavedScreen>
   }
 
   Future<void> _sendFeedback() async {
+    if (_isSubmittingFeedback) return;
     AppHaptics.light();
     final msg = _feedbackController.text.trim();
-    if (msg.isEmpty) {
+    if (msg.length < 2) {
       showIosToast(
         context,
         message: 'Please enter a brief suggestion or complaint first',
@@ -129,7 +142,45 @@ class _SavedScreenState extends ConsumerState<SavedScreen>
       return;
     }
 
-    final launched = await MailtoLauncher.launchFeedbackEmail(message: msg);
+    final contact = _contactController.text.trim();
+    setState(() => _isSubmittingFeedback = true);
+
+    try {
+      final client = SupabaseConfig.clientOrNull;
+      if (client != null) {
+        final info = await _packageInfoFuture;
+        final appVer = info != null
+            ? 'v${info.version} (${info.buildNumber})'
+            : 'unknown';
+        await client.from('user_feedback').insert({
+          'category': _feedbackCategory,
+          'message': msg,
+          'contact_optional': contact.isNotEmpty ? contact : null,
+          'app_version': appVer,
+        });
+        _feedbackController.clear();
+        _contactController.clear();
+        if (!mounted) return;
+        AppHaptics.medium();
+        showIosToast(
+          context,
+          message: 'Feedback delivered privately to creator!',
+          icon: CupertinoIcons.checkmark_circle_fill,
+        );
+        return;
+      }
+    } catch (_) {
+      // Fall back to direct email composer if network/Supabase fails.
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmittingFeedback = false);
+      }
+    }
+
+    final composedBody = 'Category: $_feedbackCategory'
+        '${contact.isNotEmpty ? '\nContact: $contact' : ''}\n\n$msg';
+    final launched =
+        await MailtoLauncher.launchFeedbackEmail(message: composedBody);
     if (!mounted) return;
     if (launched) {
       showIosToast(
@@ -143,7 +194,7 @@ class _SavedScreenState extends ConsumerState<SavedScreen>
     await Clipboard.setData(
       ClipboardData(
         text:
-            'To: ${MailtoLauncher.feedbackEmail}\nSubject: ${MailtoLauncher.defaultSubject}\n\n$msg',
+            'To: ${MailtoLauncher.feedbackEmail}\nSubject: ${MailtoLauncher.defaultSubject}\n\n$composedBody',
       ),
     );
     if (!mounted) return;
@@ -350,7 +401,15 @@ class _SavedScreenState extends ConsumerState<SavedScreen>
                 children: [
                   _FeedbackBoxCard(
                     brightness: brightness,
+                    categories: _feedbackCategories,
+                    selectedCategory: _feedbackCategory,
+                    onCategorySelected: (cat) {
+                      AppHaptics.selection();
+                      setState(() => _feedbackCategory = cat);
+                    },
                     controller: _feedbackController,
+                    contactController: _contactController,
+                    isSubmitting: _isSubmittingFeedback,
                     onSend: _sendFeedback,
                     onCopyEmail: _copyEmail,
                   ),
@@ -673,13 +732,23 @@ class _CreatorDetailsCard extends StatelessWidget {
 class _FeedbackBoxCard extends StatelessWidget {
   const _FeedbackBoxCard({
     required this.brightness,
+    required this.categories,
+    required this.selectedCategory,
+    required this.onCategorySelected,
     required this.controller,
+    required this.contactController,
+    required this.isSubmitting,
     required this.onSend,
     required this.onCopyEmail,
   });
 
   final Brightness brightness;
+  final List<String> categories;
+  final String selectedCategory;
+  final ValueChanged<String> onCategorySelected;
   final TextEditingController controller;
+  final TextEditingController contactController;
+  final bool isSubmitting;
   final VoidCallback onSend;
   final VoidCallback onCopyEmail;
 
@@ -687,6 +756,7 @@ class _FeedbackBoxCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = brightness == Brightness.dark;
     final accent = AppColors.accent(brightness);
+    final emerald = AppColors.brandEmerald(brightness);
 
     return GlassContainer(
       borderRadius: BorderRadius.circular(22),
@@ -720,21 +790,89 @@ class _FeedbackBoxCard extends StatelessWidget {
                   ),
                 ),
               ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: emerald.withValues(alpha: isDark ? 0.16 : 0.10),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(CupertinoIcons.lock_fill, size: 10, color: emerald),
+                    const SizedBox(width: 4),
+                    Text(
+                      'Private',
+                      style: AppTextStyles.caption(brightness).copyWith(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                        color: emerald,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 8),
           Text(
-            'Send suggestions, missing circular reports, or bug complaints directly.',
+            'Submitted feedback goes privately to the developer inbox—never visible inside the app.',
             style: AppTextStyles.caption(brightness).copyWith(
               color: AppColors.textSecondary(brightness),
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
+
+          // Category Chips
+          Wrap(
+            spacing: 7,
+            runSpacing: 7,
+            children: [
+              for (final cat in categories)
+                BouncingTap(
+                  onTap: () => onCategorySelected(cat),
+                  borderRadius: BorderRadius.circular(999),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 11,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: selectedCategory == cat
+                          ? accent.withValues(alpha: isDark ? 0.24 : 0.12)
+                          : AppColors.neutralFill(brightness),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(
+                        color: selectedCategory == cat
+                            ? accent.withValues(alpha: 0.45)
+                            : AppColors.border(brightness),
+                        width: 0.8,
+                      ),
+                    ),
+                    child: Text(
+                      cat,
+                      style: AppTextStyles.caption(brightness).copyWith(
+                        fontSize: 11.5,
+                        fontWeight: selectedCategory == cat
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                        color: selectedCategory == cat
+                            ? accent
+                            : AppColors.textPrimary(brightness),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+
+          const SizedBox(height: 12),
           CupertinoTextField(
             controller: controller,
             minLines: 3,
             maxLines: 5,
-            placeholder: 'Write your suggestion or complaint...',
+            placeholder: 'Write your suggestion, missing circular or issue...',
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
               color: AppColors.secondaryCard(brightness),
@@ -744,6 +882,23 @@ class _FeedbackBoxCard extends StatelessWidget {
             style: AppTextStyles.body(brightness).copyWith(fontSize: 14),
             placeholderStyle: AppTextStyles.body(brightness).copyWith(
               fontSize: 14,
+              color: AppColors.textTertiary(brightness),
+            ),
+          ),
+          const SizedBox(height: 9),
+          CupertinoTextField(
+            controller: contactController,
+            maxLines: 1,
+            placeholder: 'Email or phone (optional, for reply)',
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: AppColors.secondaryCard(brightness),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppColors.border(brightness)),
+            ),
+            style: AppTextStyles.body(brightness).copyWith(fontSize: 13.5),
+            placeholderStyle: AppTextStyles.body(brightness).copyWith(
+              fontSize: 13.5,
               color: AppColors.textTertiary(brightness),
             ),
           ),
@@ -763,18 +918,24 @@ class _FeedbackBoxCard extends StatelessWidget {
                       color: accent,
                       borderRadius: BorderRadius.circular(14),
                     ),
-                    child: const Row(
+                    child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(
-                          CupertinoIcons.paperplane_fill,
-                          size: 15,
-                          color: Colors.white,
-                        ),
-                        SizedBox(width: 7),
+                        if (isSubmitting)
+                          const CupertinoActivityIndicator(
+                            radius: 8,
+                            color: Colors.white,
+                          )
+                        else
+                          const Icon(
+                            CupertinoIcons.paperplane_fill,
+                            size: 15,
+                            color: Colors.white,
+                          ),
+                        const SizedBox(width: 7),
                         Text(
-                          'Send Feedback',
-                          style: TextStyle(
+                          isSubmitting ? 'Submitting...' : 'Submit Feedback',
+                          style: const TextStyle(
                             color: Colors.white,
                             fontWeight: FontWeight.w700,
                             fontSize: 13.5,
