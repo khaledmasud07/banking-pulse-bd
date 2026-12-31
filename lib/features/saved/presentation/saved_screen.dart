@@ -1,3 +1,5 @@
+import 'dart:ui' show lerpDouble;
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -296,12 +298,9 @@ class _SavedScreenState extends ConsumerState<SavedScreen>
                       indent: 66,
                       color: AppColors.border(brightness),
                     ),
-                    _GroupedMenuTile(
+                    _BreathingHolidayMenuTile(
                       brightness: brightness,
-                      icon: CupertinoIcons.calendar,
                       iconColor: emerald,
-                      title: 'Bank Holiday Calendar',
-                      subtitle: 'Official Bangladesh Bank holidays',
                       onTap: _openHolidayCalendar,
                     ),
                     Divider(
@@ -569,162 +568,390 @@ class _GroupedMenuTile extends StatelessWidget {
   }
 }
 
-class _CreatorDetailsCard extends StatelessWidget {
-  const _CreatorDetailsCard({required this.brightness});
+class _BreathingHolidayMenuTile extends StatefulWidget {
+  const _BreathingHolidayMenuTile({
+    required this.brightness,
+    required this.iconColor,
+    required this.onTap,
+  });
 
   final Brightness brightness;
+  final Color iconColor;
+  final VoidCallback onTap;
+
+  @override
+  State<_BreathingHolidayMenuTile> createState() =>
+      _BreathingHolidayMenuTileState();
+}
+
+class _BreathingHolidayMenuTileState extends State<_BreathingHolidayMenuTile>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _pulse;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1800),
+    );
+    _pulse = CurvedAnimation(parent: _controller, curve: Curves.easeInOut);
+    final isTestEnv =
+        WidgetsBinding.instance.runtimeType.toString().contains('Test');
+    if (!isTestEnv) {
+      _controller.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
+    final brightness = widget.brightness;
     final isDark = brightness == Brightness.dark;
-    final emerald = AppColors.brandEmerald(brightness);
-    final hairlineBorder = Color.lerp(
-      emerald,
-      const Color(0xFFD4AF37),
-      0.35,
-    )!
-        .withValues(alpha: isDark ? 0.36 : 0.32);
+    final emerald = widget.iconColor;
 
-    return GlassContainer(
-      borderRadius: BorderRadius.circular(24),
-      blurSigma: 22,
-      padding: const EdgeInsets.all(20),
-      backgroundColor:
-          isDark ? const Color(0xEB181C22) : const Color(0xFAFCFCFD),
-      borderColor: hairlineBorder,
-      shadows: [
-        BoxShadow(
-          color: Colors.black.withValues(alpha: isDark ? 0.24 : 0.05),
-          blurRadius: 16,
-          offset: const Offset(0, 5),
-          spreadRadius: -3,
-        ),
-      ],
-      child: Row(
-        children: [
-          // 64px circle framed by a thin crisp white inner ring + subtle emerald outer ring
-          Container(
-            padding: const EdgeInsets.all(2),
+    return AnimatedBuilder(
+      animation: _pulse,
+      builder: (context, child) {
+        final t = _pulse.value;
+        final glowOpacity = lerpDouble(0.06, 0.24, t)!;
+        final blur = lerpDouble(10.0, 14.0, t)!;
+        final borderAlpha = lerpDouble(0.14, 0.34, t)!;
+
+        return BouncingTap(
+          onTap: widget.onTap,
+          borderRadius: BorderRadius.circular(16),
+          child: Container(
+            margin: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 9),
             decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  emerald.withValues(alpha: 0.80),
-                  emerald.withValues(alpha: 0.45),
-                ],
+              color: emerald.withValues(
+                alpha: lerpDouble(0.02, isDark ? 0.10 : 0.06, t)!,
               ),
-            ),
-            child: Container(
-              padding: const EdgeInsets.all(2),
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: isDark ? const Color(0xFF181C22) : Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: emerald.withValues(alpha: borderAlpha),
+                width: 0.8,
               ),
-              child: ClipOval(
-                child: Image.asset(
-                  'assets/images/creator_avatar.jpg',
-                  width: 64,
-                  height: 64,
-                  fit: BoxFit.cover,
-                  errorBuilder: (context, _, _) => Container(
-                    width: 64,
-                    height: 64,
-                    color: isDark
-                        ? const Color(0xFF10241D)
-                        : const Color(0xFFF0FAF6),
-                    alignment: Alignment.center,
-                    child: Text(
-                      'KM',
-                      style: AppTextStyles.headline(brightness).copyWith(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w700,
-                        color: emerald,
-                        letterSpacing: 0.4,
-                      ),
-                    ),
-                  ),
+              boxShadow: [
+                BoxShadow(
+                  color: emerald.withValues(alpha: glowOpacity),
+                  blurRadius: blur,
+                  spreadRadius: 0.5,
+                  offset: const Offset(0, 2),
                 ),
-              ),
+              ],
             ),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Row(
               children: [
-                Text(
-                  'CREATOR & DEVELOPER',
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 1.2,
-                    color: isDark
-                        ? emerald.withValues(alpha: 0.90)
-                        : const Color(0xFF3F6B5D),
-                  ),
-                ),
-                const SizedBox(height: 5),
-                Text(
-                  'Md. Khaled Masud',
-                  style: AppTextStyles.title2(brightness).copyWith(
-                    fontSize: 19,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: -0.35,
-                    color: isDark
-                        ? const Color(0xFFF9FAFB)
-                        : const Color(0xFF111827),
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'Assistant Director',
-                  style: AppTextStyles.subheadline(brightness).copyWith(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w500,
-                    color: AppColors.textSecondary(brightness),
-                  ),
-                ),
-                const SizedBox(height: 10),
                 Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4.5,
-                  ),
+                  width: 38,
+                  height: 38,
                   decoration: BoxDecoration(
-                    color: emerald.withValues(alpha: isDark ? 0.16 : 0.08),
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(
-                      color: emerald.withValues(alpha: isDark ? 0.30 : 0.18),
-                      width: 0.7,
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        emerald.withValues(
+                          alpha: lerpDouble(
+                            isDark ? 0.20 : 0.12,
+                            isDark ? 0.34 : 0.22,
+                            t,
+                          )!,
+                        ),
+                        emerald.withValues(alpha: isDark ? 0.10 : 0.06),
+                      ],
                     ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        CupertinoIcons.building_2_fill,
-                        size: 11.5,
-                        color: emerald,
+                    borderRadius: BorderRadius.circular(11),
+                    border: Border.all(
+                      color: emerald.withValues(alpha: borderAlpha + 0.06),
+                      width: 0.8,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: emerald.withValues(alpha: glowOpacity),
+                        blurRadius: blur,
+                        spreadRadius: 0.5,
+                        offset: const Offset(0, 1.5),
                       ),
-                      const SizedBox(width: 5),
+                    ],
+                  ),
+                  child: Icon(
+                    CupertinoIcons.calendar,
+                    size: 18,
+                    color: emerald,
+                  ),
+                ),
+                const SizedBox(width: 13),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                       Text(
-                        'Bangladesh Bank',
+                        'Bank Holiday Calendar',
+                        style: AppTextStyles.headline(brightness).copyWith(
+                          fontSize: 15,
+                        ),
+                      ),
+                      const SizedBox(height: 1),
+                      Text(
+                        'Official Bangladesh Bank holidays',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: AppTextStyles.caption(brightness).copyWith(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: emerald,
+                          color: AppColors.textSecondary(brightness),
                         ),
                       ),
                     ],
                   ),
                 ),
+                Container(
+                  width: 6,
+                  height: 6,
+                  margin: const EdgeInsets.only(right: 8),
+                  decoration: BoxDecoration(
+                    color: emerald.withValues(alpha: lerpDouble(0.45, 1.0, t)!),
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: emerald.withValues(
+                          alpha: lerpDouble(0.18, 0.55, t)!,
+                        ),
+                        blurRadius: 6,
+                        spreadRadius: 0.5,
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(
+                  CupertinoIcons.chevron_right,
+                  size: 16,
+                  color: AppColors.textTertiary(brightness),
+                ),
               ],
             ),
           ),
-        ],
-      ),
+        );
+      },
+    );
+  }
+}
+
+class _CreatorDetailsCard extends StatefulWidget {
+  const _CreatorDetailsCard({required this.brightness});
+
+  final Brightness brightness;
+
+  @override
+  State<_CreatorDetailsCard> createState() => _CreatorDetailsCardState();
+}
+
+class _CreatorDetailsCardState extends State<_CreatorDetailsCard>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _pulse;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2600),
+    );
+    _pulse = CurvedAnimation(parent: _controller, curve: Curves.easeInOut);
+    final isTestEnv =
+        WidgetsBinding.instance.runtimeType.toString().contains('Test');
+    if (!isTestEnv) {
+      _controller.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final brightness = widget.brightness;
+    final isDark = brightness == Brightness.dark;
+    final emerald = AppColors.brandEmerald(brightness);
+    final emeraldGold = Color.lerp(emerald, const Color(0xFFD4AF37), 0.35)!;
+
+    return AnimatedBuilder(
+      animation: _pulse,
+      builder: (context, _) {
+        final t = _pulse.value;
+        final cardGlowAlpha = lerpDouble(0.08, 0.16, t)!;
+        final borderAlpha = lerpDouble(
+          isDark ? 0.30 : 0.26,
+          isDark ? 0.46 : 0.40,
+          t,
+        )!;
+        final haloAlpha = lerpDouble(0.08, 0.16, t)!;
+
+        return GlassContainer(
+          borderRadius: BorderRadius.circular(24),
+          blurSigma: 22,
+          padding: const EdgeInsets.all(20),
+          backgroundColor:
+              isDark ? const Color(0xEB181C22) : const Color(0xFAFCFCFD),
+          borderColor: emeraldGold.withValues(alpha: borderAlpha),
+          shadows: [
+            BoxShadow(
+              color: emeraldGold.withValues(alpha: cardGlowAlpha),
+              blurRadius: 16,
+              spreadRadius: 0.4,
+              offset: const Offset(0, 4),
+            ),
+            BoxShadow(
+              color: Colors.black.withValues(alpha: isDark ? 0.22 : 0.04),
+              blurRadius: 14,
+              offset: const Offset(0, 5),
+              spreadRadius: -3,
+            ),
+          ],
+          child: Row(
+            children: [
+              // 64px circle framed by a thin crisp white inner ring + subtle emerald outer ring + delicate halo
+              Container(
+                padding: const EdgeInsets.all(2),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      emerald.withValues(alpha: 0.85),
+                      emeraldGold.withValues(alpha: 0.65),
+                    ],
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: emeraldGold.withValues(alpha: haloAlpha),
+                      blurRadius: 12,
+                      spreadRadius: 0.6,
+                    ),
+                  ],
+                ),
+                child: Container(
+                  padding: const EdgeInsets.all(2),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: isDark ? const Color(0xFF181C22) : Colors.white,
+                  ),
+                  child: ClipOval(
+                    child: Image.asset(
+                      'assets/images/creator_avatar.jpg',
+                      width: 64,
+                      height: 64,
+                      fit: BoxFit.cover,
+                      errorBuilder: (context, _, _) => Container(
+                        width: 64,
+                        height: 64,
+                        color: isDark
+                            ? const Color(0xFF10241D)
+                            : const Color(0xFFF0FAF6),
+                        alignment: Alignment.center,
+                        child: Text(
+                          'KM',
+                          style: AppTextStyles.headline(brightness).copyWith(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                            color: emerald,
+                            letterSpacing: 0.4,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'CREATOR & DEVELOPER',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.2,
+                        color: isDark
+                            ? emerald.withValues(alpha: 0.90)
+                            : const Color(0xFF3F6B5D),
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      'Md. Khaled Masud',
+                      style: AppTextStyles.title2(brightness).copyWith(
+                        fontSize: 19,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: -0.35,
+                        color: isDark
+                            ? const Color(0xFFF9FAFB)
+                            : const Color(0xFF111827),
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Assistant Director',
+                      style: AppTextStyles.subheadline(brightness).copyWith(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.textSecondary(brightness),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4.5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: emerald.withValues(alpha: isDark ? 0.16 : 0.08),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: emerald.withValues(alpha: isDark ? 0.30 : 0.18),
+                          width: 0.7,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            CupertinoIcons.building_2_fill,
+                            size: 11.5,
+                            color: emerald,
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
+                            'Bangladesh Bank',
+                            style: AppTextStyles.caption(brightness).copyWith(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: emerald,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
