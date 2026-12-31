@@ -32,10 +32,14 @@ class SearchScreen extends ConsumerStatefulWidget {
   ConsumerState<SearchScreen> createState() => _SearchScreenState();
 }
 
-class _SearchScreenState extends ConsumerState<SearchScreen> {
+class _SearchScreenState extends ConsumerState<SearchScreen>
+    with AutomaticKeepAliveClientMixin {
   final TextEditingController _keywordController = TextEditingController();
   Timer? _debounce;
   bool _filtersExpanded = true;
+
+  @override
+  bool get wantKeepAlive => true;
 
   @override
   void dispose() {
@@ -157,6 +161,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final searchState = ref.watch(searchProvider);
     final results = ref.watch(searchResultsProvider);
     final brightness = Theme.of(context).brightness;

@@ -53,10 +53,12 @@ class GlassTabBar extends StatelessWidget {
     super.key,
     required this.selectedIndex,
     required this.onSelect,
+    this.pageController,
   });
 
   final int selectedIndex;
   final ValueChanged<int> onSelect;
+  final PageController? pageController;
 
   @override
   Widget build(BuildContext context) {
@@ -97,13 +99,24 @@ class GlassTabBar extends StatelessWidget {
 
             return Stack(
               children: [
-                AnimatedPositioned(
-                  duration: const Duration(milliseconds: 320),
-                  curve: Curves.easeOutExpo,
-                  left: itemWidth * selectedIndex,
-                  top: 0,
-                  bottom: 0,
-                  width: itemWidth,
+                AnimatedBuilder(
+                  animation: pageController ?? const AlwaysStoppedAnimation(0),
+                  builder: (context, child) {
+                    final hasPage = pageController != null &&
+                        pageController!.hasClients &&
+                        pageController!.position.hasContentDimensions;
+                    final pagePos = hasPage
+                        ? (pageController!.page ?? selectedIndex.toDouble())
+                            .clamp(0.0, (_tabItems.length - 1).toDouble())
+                        : selectedIndex.toDouble();
+                    return Positioned(
+                      left: itemWidth * pagePos,
+                      top: 0,
+                      bottom: 0,
+                      width: itemWidth,
+                      child: child!,
+                    );
+                  },
                   child: Container(
                     margin: const EdgeInsets.symmetric(horizontal: 2),
                     decoration: BoxDecoration(

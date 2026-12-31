@@ -2,8 +2,8 @@ name: Bangladesh Bank Sync
 
 on:
   schedule:
-    # Runs every 3 hours (UTC) — 00:00, 03:00, 06:00, 09:00, 12:00, 15:00, 18:00, 21:00 UTC
-    - cron: "0 */3 * * *"
+    # Runs every 2 hours during BD banking hours (08:00-18:00 BST / 02:00-12:00 UTC) + evening/early catchup
+    - cron: "0 2,4,6,8,10,12,15,21 * * *"
   workflow_dispatch:
     inputs:
       start_year:

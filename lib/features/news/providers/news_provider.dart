@@ -227,18 +227,56 @@ class PaginatedNewsNotifier extends Notifier<PaginatedNewsState> {
   }
 
   Future<int> refresh({bool includeRss = true}) async {
-    final liveCount = await ref
-        .read(newsArticlesProvider.notifier)
-        .refresh(includeRss: includeRss);
-    await _fetchPage(
+    final repo = ref.read(newsRepositoryProvider);
+    final language = ref.read(newsLanguageFilterProvider);
+    final categoryChip = ref.read(newsCategoryFilterProvider);
+    final searchQuery = ref.read(newsSearchQueryProvider);
+
+    final results = await Future.wait([
+      repo.fetchArticlesPage(
+        page: 1,
+        pageSize: state.pageSize,
+        language: language,
+        categoryChip: categoryChip,
+        searchQuery: searchQuery,
+      ),
+      if (includeRss)
+        repo.fetchLiveRssArticles()
+      else
+        Future.value(const <NewsArticleModel>[]),
+      ref.read(newsArticlesProvider.notifier).refresh(includeRss: includeRss),
+    ]);
+
+    final pageRes = results[0] as dynamic;
+    final List<NewsArticleModel> dbItems =
+        List<NewsArticleModel>.from(pageRes.items as List<NewsArticleModel>);
+    final liveRss = (results[1] as List<NewsArticleModel>).where(
+      (a) =>
+          a.matchesLanguage(language) &&
+          a.matchesFilterChip(categoryChip) &&
+          a.matchesQuery(searchQuery),
+    );
+
+    final seenHeadlines =
+        dbItems.map((e) => e.headline.trim().toLowerCase()).toSet();
+    final fresh = <NewsArticleModel>[];
+    for (final item in liveRss) {
+      final key = item.headline.trim().toLowerCase();
+      if (key.isEmpty || !seenHeadlines.add(key)) continue;
+      fresh.add(item);
+    }
+    fresh.sort((a, b) => b.publishedAt.compareTo(a.publishedAt));
+
+    final merged = [...fresh, ...dbItems];
+    final total = (pageRes.totalCount as int) + fresh.length;
+    state = PaginatedNewsState(
+      items: merged,
+      totalCount: total > 0 ? total : merged.length,
       page: 1,
       pageSize: state.pageSize,
-      language: ref.read(newsLanguageFilterProvider),
-      categoryChip: ref.read(newsCategoryFilterProvider),
-      searchQuery: ref.read(newsSearchQueryProvider),
-      showSkeleton: false,
+      isLoading: false,
     );
-    return state.totalCount > 0 ? state.totalCount : liveCount;
+    return state.totalCount;
   }
 }
 

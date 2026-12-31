@@ -7,6 +7,7 @@ import 'package:banking_pulse_bd/core/repositories/news_repository.dart';
 import 'package:banking_pulse_bd/core/repositories/user_sync_repository.dart';
 import 'package:banking_pulse_bd/core/services/dashboard_ticker_service.dart';
 import 'package:banking_pulse_bd/core/services/offline_cache_service.dart';
+import 'package:banking_pulse_bd/core/utils/mailto_launcher.dart';
 import 'package:banking_pulse_bd/core/utils/webview_ad_blocker.dart';
 import 'package:banking_pulse_bd/core/widgets/highlighted_text.dart';
 import 'package:banking_pulse_bd/features/circulars/data/mock_circulars_data.dart';
@@ -18,6 +19,7 @@ import 'package:banking_pulse_bd/features/news/presentation/news_reader_screen.d
 import 'package:banking_pulse_bd/features/pdf_viewer/models/pdf_annotation_models.dart';
 import 'package:banking_pulse_bd/features/pdf_viewer/presentation/pdf_viewer_screen.dart';
 import 'package:banking_pulse_bd/features/pdf_viewer/providers/pdf_annotations_provider.dart';
+import 'package:banking_pulse_bd/features/saved/presentation/saved_screen.dart';
 import 'package:banking_pulse_bd/features/saved/models/deadline_item_model.dart';
 import 'package:banking_pulse_bd/features/saved/models/offline_circular_model.dart';
 import 'package:banking_pulse_bd/features/saved/providers/deadlines_provider.dart';
@@ -941,6 +943,101 @@ void main() {
         ),
         isFalse,
       );
+    },
+  );
+
+  test(
+    'MailtoLauncher builds encoded feedback URI and CircularsRepository parses live BB HTML',
+    () {
+      final uri = MailtoLauncher.buildFeedbackUri(
+        message: 'Add dark chart tooltips',
+      );
+      expect(uri.scheme, 'mailto');
+      expect(uri.path, 'khaled.masud.bb@gmail.com');
+      expect(uri.toString(), contains('BB%20Pulse%20App'));
+      expect(uri.toString(), contains('Add%20dark%20chart%20tooltips'));
+
+      const sampleBbHtml = '''
+      <table>
+        <tr>
+          <td>31/12/2026</td>
+          <td>BRPD Circular No. 18: Revised Liquidity Support Window for Scheduled Banks</td>
+          <td><a href="/mediaroom/circulars/brpd/dec312026brpdl18.pdf">Download</a></td>
+        </tr>
+        <tr>
+          <td>31/12/2026</td>
+          <td>Download</td>
+          <td><a href="/mediaroom/circulars/brpd/bad.pdf">PDF</a></td>
+        </tr>
+      </table>
+      ''';
+      final parsed = CircularsRepository().parseLiveBbCircularsHtml(sampleBbHtml);
+      expect(parsed.length, 1);
+      expect(parsed.first.circularNumber, 'BRPD Circular No. 18 (2026)');
+      expect(
+        parsed.first.title,
+        'Revised Liquidity Support Window for Scheduled Banks',
+      );
+      expect(
+        parsed.first.pdfUrl,
+        'https://www.bb.org.bd/mediaroom/circulars/brpd/dec312026brpdl18.pdf',
+      );
+    },
+  );
+
+  testWidgets(
+    'Saved tab shows About Creator & Feedback Box, Detail hides Offline Ready, and MainShell supports PageView swipe',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const ProviderScope(child: BankingPulseApp()));
+      await tester.pumpAndSettle();
+
+      // Swipeable PageView synced with bottom nav bar
+      expect(find.byType(PageView), findsOneWidget);
+      await tester.fling(
+        find.byType(PageView),
+        const Offset(-350, 0),
+        1000,
+      );
+      await tester.pumpAndSettle();
+
+      // We are now on Circulars tab -> open a circular detail screen
+      await tester.tap(find.text('BRPD Circular No. 14').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Offline Ready'), findsNothing);
+      expect(find.text('Save PDF for Offline'), findsNothing);
+      expect(find.text('No fixed deadline'), findsNothing);
+
+      await tester.tap(find.byIcon(CupertinoIcons.back));
+      await tester.pumpAndSettle();
+
+      // Tap Saved tab and scroll to Creator & Feedback cards
+      await tester.tap(find.text('Saved'));
+      await tester.pumpAndSettle();
+
+      final savedScrollable = find
+          .descendant(
+            of: find.byType(SavedScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+
+      await tester.scrollUntilVisible(
+        find.text('Md. Khaled Masud'),
+        300,
+        scrollable: savedScrollable,
+      );
+      expect(find.text('ABOUT CREATOR'), findsOneWidget);
+      expect(find.text('Md. Khaled Masud'), findsOneWidget);
+      expect(find.text('Assistant Director · Bangladesh Bank'), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.text('SUGGESTION / COMPLAINT BOX'),
+        300,
+        scrollable: savedScrollable,
+      );
+      expect(find.text('Send Feedback'), findsOneWidget);
+      expect(find.text('Copy Email'), findsOneWidget);
+      expect(find.text('khaled.masud.bb@gmail.com'), findsOneWidget);
     },
   );
 }

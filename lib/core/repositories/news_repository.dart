@@ -38,41 +38,60 @@ class NewsRepository {
 
   static const List<_RssFeedSpec> _rssFeeds = [
     _RssFeedSpec(
-      sourceName: 'প্রথম আলো',
-      url: 'https://www.prothomalo.com/feed/',
+      sourceName: 'The Business Standard',
+      url: 'https://www.tbsnews.net/economy/banking/rss.xml',
     ),
     _RssFeedSpec(
-      sourceName: 'Prothom Alo English',
-      url: 'https://en.prothomalo.com/feed/',
+      sourceName: 'The Business Standard',
+      url: 'https://www.tbsnews.net/economy/rss.xml',
     ),
     _RssFeedSpec(
       sourceName: 'The Daily Star Business',
       url: 'https://www.thedailystar.net/business/rss.xml',
     ),
     _RssFeedSpec(
+      sourceName: 'The Financial Express',
+      url: 'https://thefinancialexpress.com.bd/feed',
+    ),
+    _RssFeedSpec(
+      sourceName: 'New Age Business',
+      url: 'https://www.newagebd.net/rss',
+    ),
+    _RssFeedSpec(
+      sourceName: 'প্রথম আলো',
+      url: 'https://www.prothomalo.com/feed/',
+    ),
+    _RssFeedSpec(
+      sourceName: 'বণিক বার্তা',
+      url: 'https://bonikbarta.com/rss.xml',
+    ),
+    _RssFeedSpec(
+      sourceName: 'সমকাল',
+      url: 'https://samakal.com/feed',
+    ),
+    _RssFeedSpec(
+      sourceName: 'শেয়ার বিজ',
+      url: 'https://sharebiz.net/feed/',
+    ),
+    _RssFeedSpec(
       sourceName: 'BB Policy & Treasury',
       url:
-          'https://news.google.com/rss/search?q=%22Bangladesh+Bank%22+OR+%22policy+rate%22+OR+%22repo%22+OR+%22T-bill%22+Bangladesh&hl=en-BD&gl=BD&ceid=BD:en',
+          'https://news.google.com/rss/search?q=(%22Bangladesh+Bank%22+OR+%22policy+rate%22+OR+%22repo%22+OR+%22T-bill%22)+Bangladesh+when:7d&hl=en-BD&gl=BD&ceid=BD:en',
     ),
     _RssFeedSpec(
       sourceName: 'Banks, NPL & Liquidity',
       url:
-          'https://news.google.com/rss/search?q=%22commercial+bank%22+OR+%22NPL%22+OR+%22excess+liquidity%22+OR+%22Islamic+bank%22+Bangladesh&hl=en-BD&gl=BD&ceid=BD:en',
-    ),
-    _RssFeedSpec(
-      sourceName: 'Forex, LC & MFS',
-      url:
-          'https://news.google.com/rss/search?q=%22forex+reserve%22+OR+%22remittance%22+OR+%22BanglaQR%22+OR+%22MFS%22+Bangladesh&hl=en-BD&gl=BD&ceid=BD:en',
+          'https://news.google.com/rss/search?q=(%22commercial+bank%22+OR+%22NPL%22+OR+%22excess+liquidity%22+OR+%22Islamic+bank%22)+Bangladesh+when:7d&hl=en-BD&gl=BD&ceid=BD:en',
     ),
     _RssFeedSpec(
       sourceName: 'বাংলাদেশ ব্যাংক ও মুদ্রানীতি',
       url:
-          'https://news.google.com/rss/search?q=%22%E0%A6%AC%E0%A6%BE%E0%A6%82%E0%A6%B2%E0%A6%BE%E0%A6%A6%E0%A7%87%E0%A6%B6+%E0%A6%AC%E0%A7%8D%E0%A6%AF%E0%A6%BE%E0%A6%82%E0%A6%95%22+OR+%22%E0%A6%96%E0%A7%87%E0%A6%B2%E0%A6%BE%E0%A6%AA%E0%A6%BF+%E0%A6%8B%E0%A6%A3%22+OR+%22%E0%A6%AE%E0%A7%81%E0%A6%A6%E0%A7%8D%E0%A6%B0%E0%A6%BE%E0%A6%A8%E0%A7%80%E0%A6%A4%E0%A6%BF%22&hl=bn&gl=BD&ceid=BD:bn',
+          'https://news.google.com/rss/search?q=(%22%E0%A6%AC%E0%A6%BE%E0%A6%82%E0%A6%B2%E0%A6%BE%E0%A6%A6%E0%A7%87%E0%A6%B6+%E0%A6%AC%E0%A7%8D%E0%A6%AF%E0%A6%BE%E0%A6%82%E0%A6%95%22+OR+%22%E0%A6%96%E0%A7%87%E0%A6%B2%E0%A6%BE%E0%A6%AA%E0%A6%BF+%E0%A6%8B%E0%A6%A3%22+OR+%22%E0%A6%AE%E0%A7%81%E0%A6%A6%E0%A7%8D%E0%A6%B0%E0%A6%BE%E0%A6%A8%E0%A7%80%E0%A6%A4%E0%A6%BF%22)+when:7d&hl=bn&gl=BD&ceid=BD:bn',
     ),
     _RssFeedSpec(
       sourceName: 'বাণিজ্যিক ব্যাংক ও বৈদেশিক মুদ্রা',
       url:
-          'https://news.google.com/rss/search?q=%22%E0%A6%AC%E0%A6%BE%E0%A6%A3%E0%A6%BF%E0%A6%9C%E0%A7%8D%E0%A6%AF%E0%A6%BF%E0%A6%95+%E0%A6%AC%E0%A7%8D%E0%A6%AF%E0%A6%BE%E0%A6%82%E0%A6%95%22+OR+%22%E0%A6%87%E0%A6%B8%E0%A6%B2%E0%A6%BE%E0%A6%AE%E0%A7%80+%E0%A6%AC%E0%A7%8D%E0%A6%AF%E0%A6%BE%E0%A6%82%E0%A6%95%22+OR+%22%E0%A6%B0%E0%A6%BF%E0%A6%9C%E0%A6%BE%E0%A6%B0%E0%A7%8D%E0%A6%AD%22+OR+%22%E0%A6%B0%E0%A7%87%E0%A6%AE%E0%A6%BF%E0%A6%9F%E0%A7%8D%E0%A6%AF%E0%A6%BE%E0%A6%A8%E0%A7%8D%E0%A6%B8%22&hl=bn&gl=BD&ceid=BD:bn',
+          'https://news.google.com/rss/search?q=(%22%E0%A6%AC%E0%A6%BE%E0%A6%A3%E0%A6%BF%E0%A6%9C%E0%A7%8D%E0%A6%AF%E0%A6%BF%E0%A6%95+%E0%A6%AC%E0%A7%8D%E0%A6%AF%E0%A6%BE%E0%A6%82%E0%A6%95%22+OR+%22%E0%A6%87%E0%A6%B8%E0%A6%B2%E0%A6%BE%E0%A6%AE%E0%A7%80+%E0%A6%AC%E0%A7%8D%E0%A6%AF%E0%A6%BE%E0%A6%82%E0%A6%95%22+OR+%22%E0%A6%B0%E0%A6%BF%E0%A6%9C%E0%A6%BE%E0%A6%B0%E0%A7%8D%E0%A6%AD%22+OR+%22%E0%A6%B0%E0%A7%87%E0%A6%AE%E0%A6%BF%E0%A6%9F%E0%A7%8D%E0%A6%AF%E0%A6%BE%E0%A6%A8%E0%A7%8D%E0%A6%B8%22)+when:7d&hl=bn&gl=BD&ceid=BD:bn',
     ),
   ];
 
@@ -598,31 +617,36 @@ class NewsRepository {
     return capped;
   }
 
-  Future<List<NewsArticleModel>> _fetchLiveRssFeeds() async {
-    final collected = <NewsArticleModel>[];
-    for (final spec in _rssFeeds) {
-      try {
-        final resp = await _httpClient.get(
-          Uri.parse(spec.url),
-          headers: const {
-            'User-Agent': 'Mozilla/5.0 (compatible; BankingPulseBD/1.0)',
-            'Accept': 'application/rss+xml, application/xml, text/xml',
-          },
-        ).timeout(const Duration(seconds: 8));
+  /// Public helper fetching all configured direct & Google News RSS feeds concurrently.
+  Future<List<NewsArticleModel>> fetchLiveRssArticles() => _fetchLiveRssFeeds();
 
-        if (resp.statusCode != 200 || resp.body.isEmpty) continue;
-        collected.addAll(
-          parseRssFeedXml(
+  Future<List<NewsArticleModel>> _fetchLiveRssFeeds() async {
+    final batches = await Future.wait(
+      _rssFeeds.map((spec) async {
+        try {
+          final resp = await _httpClient.get(
+            Uri.parse(spec.url),
+            headers: const {
+              'User-Agent':
+                  'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/128.0.0.0 Mobile Safari/537.36',
+              'Accept': 'application/rss+xml, application/xml, text/xml',
+            },
+          ).timeout(const Duration(seconds: 7));
+
+          if (resp.statusCode != 200 || resp.body.isEmpty) {
+            return const <NewsArticleModel>[];
+          }
+          return parseRssFeedXml(
             resp.body,
             sourceName: spec.sourceName,
             filterKeywords: true,
-          ),
-        );
-      } catch (_) {
-        // Skip unreachable feed silently so refresh always finishes cleanly.
-      }
-    }
-    return collected;
+          );
+        } catch (_) {
+          return const <NewsArticleModel>[];
+        }
+      }),
+    );
+    return batches.expand((list) => list).toList(growable: false);
   }
 
   /// Pure-Dart RSS XML parser extracting clean Bangla & English banking items
@@ -642,7 +666,11 @@ class NewsRepository {
       final block = m.group(1) ?? '';
       var title = sanitizeHtmlToPlainText(_extractTag(block, 'title'));
       final link = sanitizeHtmlToPlainText(_extractTag(block, 'link'));
+      final contentEncoded =
+          sanitizeHtmlToPlainText(_extractTag(block, 'content:encoded'));
       final rawDesc = sanitizeHtmlToPlainText(_extractTag(block, 'description'));
+      final leadSource =
+          contentEncoded.length > rawDesc.length ? contentEncoded : rawDesc;
       final sourceTag = sanitizeHtmlToPlainText(_extractTag(block, 'source'));
       final pubRaw = sanitizeHtmlToPlainText(_extractTag(block, 'pubDate'));
       final imageUrl = _extractImageAttr(block);
@@ -654,23 +682,25 @@ class NewsRepository {
         title = title.substring(0, title.length - sourceTag.length - 3).trim();
       }
 
-      if (filterKeywords && !isStrictlyBankingRelevant('$title $rawDesc')) {
+      if (filterKeywords && !isStrictlyBankingRelevant('$title $leadSource')) {
         continue;
       }
 
       // Google News descriptions often repeat headline + source after stripping <a>/<font>.
-      final descIsRedundant = rawDesc.isEmpty ||
-          rawDesc.toLowerCase() == title.toLowerCase() ||
-          rawDesc.toLowerCase().startsWith(title.toLowerCase()) ||
-          rawDesc.contains('http://') ||
-          rawDesc.contains('https://');
+      final descIsRedundant = leadSource.isEmpty ||
+          leadSource.toLowerCase() == title.toLowerCase() ||
+          leadSource.toLowerCase().startsWith(title.toLowerCase()) ||
+          leadSource.contains('http://') ||
+          leadSource.contains('https://');
 
       final publishedAt = _parseRssDate(pubRaw);
+      final category = _mapCategory('$title $leadSource');
       final cleanBody = descIsRedundant
-          ? 'Briefing via $resolvedSource. Switch to Source WebView above to read the full publisher report.'
-          : rawDesc;
-      final cleanExcerpt = descIsRedundant ? title : rawDesc;
-      final category = _mapCategory('$title $cleanExcerpt');
+          ? '$title — ${category.label} report from $resolvedSource.'
+          : leadSource;
+      final cleanExcerpt = descIsRedundant
+          ? '${category.label} briefing · Reported by $resolvedSource.'
+          : leadSource;
 
       parsed.add(
         NewsArticleModel(
@@ -679,16 +709,12 @@ class NewsRepository {
           headline: title,
           excerpt: cleanExcerpt,
           source: resolvedSource,
-          author: 'Live RSS Feed',
+          author: resolvedSource,
           publishedAt: publishedAt,
           publishTimeLabel: _relativeLabel(publishedAt),
           readTimeMinutes: 2,
           bodyParagraphs: [cleanBody],
-          keyTakeaways: [
-            descIsRedundant
-                ? 'Reported by $resolvedSource · Open Source WebView to view full coverage.'
-                : cleanExcerpt,
-          ],
+          keyTakeaways: [cleanExcerpt],
           relatedCircularId: '',
           keywords: [category.label],
           contentMarkdown: cleanBody,
@@ -696,7 +722,7 @@ class NewsRepository {
           imageUrl: imageUrl,
         ),
       );
-      if (parsed.length >= 6) break;
+      if (parsed.length >= 10) break;
     }
     return parsed;
   }
@@ -772,7 +798,10 @@ class NewsRepository {
     final strippedMarkdown = rawMarkdown
         .replaceAll(RegExp(r'\n*Source:.*\n*Original link:\s*https?://\S+'), '')
         .trim();
-    final cleanedMarkdown = sanitizeHtmlToPlainText(strippedMarkdown);
+    var cleanedMarkdown = sanitizeHtmlToPlainText(strippedMarkdown);
+    if (cleanedMarkdown.contains('Use the in-app Source WebView')) {
+      cleanedMarkdown = '$title (${rawCat.isNotEmpty ? rawCat : category.label}).';
+    }
 
     final paragraphs = cleanedMarkdown
         .split(RegExp(r'\n\s*\n'))

@@ -25,10 +25,19 @@ import 'widgets/sector_liquidity_card.dart';
 
 /// Main Banking Pulse Dashboard with top AI TV Ticker Bar, Live Hero Pulse Card,
 /// anti-clutter `Market Pulse | Policy & Sector` segmented view, and pull-to-refresh.
-class DashboardScreen extends ConsumerWidget {
+class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key});
 
-  Future<void> _handleRefresh(BuildContext context, WidgetRef ref) async {
+  @override
+  ConsumerState<DashboardScreen> createState() => _DashboardScreenState();
+}
+
+class _DashboardScreenState extends ConsumerState<DashboardScreen>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  Future<void> _handleRefresh(BuildContext context) async {
     AppHaptics.light();
     await ref.read(dashboardMetricsProvider.notifier).refresh();
     await ref.read(dashboardTickerProvider.notifier).refresh(forceRefresh: true);
@@ -41,7 +50,8 @@ class DashboardScreen extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
+    super.build(context);
     final brightness = Theme.of(context).brightness;
     final isDark = brightness == Brightness.dark;
     final allMetrics = ref.watch(dashboardMetricsProvider);
@@ -72,7 +82,7 @@ class DashboardScreen extends ConsumerWidget {
           ),
 
           CupertinoSliverRefreshControl(
-            onRefresh: () => _handleRefresh(context, ref),
+            onRefresh: () => _handleRefresh(context),
           ),
 
           // Top AI Breaking-News Marquee Ticker Bar

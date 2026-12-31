@@ -27,10 +27,13 @@ class CircularsScreen extends ConsumerStatefulWidget {
 }
 
 class _CircularsScreenState extends ConsumerState<CircularsScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, AutomaticKeepAliveClientMixin {
   final ScrollController _scrollController = ScrollController();
   late final AnimationController _spinController;
   bool _isRefreshing = false;
+
+  @override
+  bool get wantKeepAlive => true;
 
   @override
   void initState() {
@@ -88,6 +91,7 @@ class _CircularsScreenState extends ConsumerState<CircularsScreen>
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final brightness = Theme.of(context).brightness;
     final isDark = brightness == Brightness.dark;
     final segment = ref.watch(circularsSegmentProvider);

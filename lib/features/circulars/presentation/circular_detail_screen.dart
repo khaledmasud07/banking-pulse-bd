@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/providers/bookmarks_provider.dart';
+import '../../../core/services/supabase_config.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/utils/haptics.dart';
@@ -34,9 +35,10 @@ Future<void> pushCircularDetail(
   );
 }
 
-/// Full Circular Detail View with metadata, in-app PDF viewer & AI summary,
-/// active Bookmark/Share controls, and Policy History & Amendments timeline.
-class CircularDetailScreen extends ConsumerWidget {
+/// Polished Apple-style Circular Detail View with silent background PDF caching,
+/// balanced action bar (`Open PDF` + `AI Summary` + Bookmark/Share), compact
+/// metadata table, and Summary & Key Directives.
+class CircularDetailScreen extends ConsumerStatefulWidget {
   const CircularDetailScreen({
     super.key,
     required this.circular,
@@ -46,11 +48,34 @@ class CircularDetailScreen extends ConsumerWidget {
   final CircularModel circular;
   final String? heroTag;
 
+  @override
+  ConsumerState<CircularDetailScreen> createState() =>
+      _CircularDetailScreenState();
+}
+
+class _CircularDetailScreenState extends ConsumerState<CircularDetailScreen> {
+  @override
+  void initState() {
+    super.initState();
+    // Silently warm offline PDF cache in background when online without UI clutter.
+    Future.microtask(() {
+      if (!mounted || !SupabaseConfig.isConfigured) return;
+      final url = widget.circular.pdfUrl;
+      if (url == null || !url.contains('bb.org.bd')) return;
+      final cache = ref.read(offlineCacheProvider);
+      if (!cache.isCached(widget.circular.id) &&
+          !cache.isDownloading(widget.circular.id)) {
+        ref.read(offlineCacheProvider.notifier).cacheCircular(widget.circular);
+      }
+    });
+  }
+
   Future<void> _shareCircular(BuildContext context) async {
     AppHaptics.light();
-    final payload = '${circular.circularNumber} (${circular.department.code})\n'
-        '${circular.title}\n'
-        'Issued: ${circular.formattedIssueDate} · Effective: ${circular.formattedEffectiveDate}';
+    final c = widget.circular;
+    final payload = '${c.circularNumber} (${c.department.code})\n'
+        '${c.title}\n'
+        'Issued: ${c.formattedIssueDate}';
     await Clipboard.setData(ClipboardData(text: payload));
     if (!context.mounted) return;
     showIosToast(
@@ -60,8 +85,20 @@ class CircularDetailScreen extends ConsumerWidget {
     );
   }
 
+  void _toggleBookmark(BuildContext context) {
+    AppHaptics.light();
+    final added =
+        ref.read(bookmarksProvider.notifier).toggleCircular(widget.circular.id);
+    showIosToast(
+      context,
+      message: added ? 'Saved to Bookmarks' : 'Removed from Bookmarks',
+      icon: added ? CupertinoIcons.bookmark_fill : CupertinoIcons.bookmark,
+    );
+  }
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
+    final circular = widget.circular;
     final brightness = Theme.of(context).brightness;
     final isDark = brightness == Brightness.dark;
     final deptColor = circular.department.colorFor(brightness);
@@ -88,6 +125,10 @@ class CircularDetailScreen extends ConsumerWidget {
       replacingTarget ??= MockCircularsData.findById(replacingNode.circularId);
     }
     final bottomPadding = MediaQuery.paddingOf(context).bottom;
+    final hasDistinctEffectiveDate =
+        circular.effectiveDate.year != circular.issueDate.year ||
+            circular.effectiveDate.month != circular.issueDate.month ||
+            circular.effectiveDate.day != circular.issueDate.day;
 
     return Scaffold(
       backgroundColor: AppColors.background(brightness),
@@ -97,7 +138,7 @@ class CircularDetailScreen extends ConsumerWidget {
           bottom: BorderSide(color: AppColors.border(brightness), width: 0.5),
         ),
         middle: Text(
-          circular.circularNumber,
+          circular.department.code,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: AppTextStyles.headline(brightness).copyWith(fontSize: 15),
@@ -108,69 +149,44 @@ class CircularDetailScreen extends ConsumerWidget {
             AppHaptics.light();
             Navigator.of(context).pop();
           },
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(CupertinoIcons.back, size: 22, color: accent),
-            ],
-          ),
+          child: Icon(CupertinoIcons.back, size: 22, color: accent),
         ),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            CupertinoButton(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              onPressed: () {
-                AppHaptics.light();
-                final added = ref
-                    .read(bookmarksProvider.notifier)
-                    .toggleCircular(circular.id);
-                showIosToast(
-                  context,
-                  message: added
-                      ? 'Saved to Bookmarks'
-                      : 'Removed from Bookmarks',
-                  icon: added
-                      ? CupertinoIcons.bookmark_fill
-                      : CupertinoIcons.bookmark,
-                );
-              },
-              child: Icon(
-                isSaved
-                    ? CupertinoIcons.bookmark_fill
-                    : CupertinoIcons.bookmark,
-                size: 20,
-                color: isSaved ? accent : AppColors.textPrimary(brightness),
-              ),
-            ),
-            CupertinoButton(
-              padding: const EdgeInsets.only(left: 4),
-              onPressed: () => _shareCircular(context),
-              child: Icon(
-                CupertinoIcons.share,
-                size: 20,
-                color: AppColors.textPrimary(brightness),
-              ),
-            ),
-          ],
+        trailing: CupertinoButton(
+          padding: EdgeInsets.zero,
+          onPressed: () => pushPdfViewer(context, circular),
+          child: Icon(
+            CupertinoIcons.pencil_outline,
+            size: 20,
+            color: accent,
+          ),
         ),
       ),
       body: ListView(
         physics: const BouncingScrollPhysics(
           parent: AlwaysScrollableScrollPhysics(),
         ),
-        padding: EdgeInsets.fromLTRB(16, 16, 16, bottomPadding + 28),
+        padding: EdgeInsets.fromLTRB(16, 16, 16, bottomPadding + 32),
         children: [
-          // Header Card: Department tag + Status + Full Title
+          // Refined Header Card
           Container(
-            padding: const EdgeInsets.all(18),
+            padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
               color: AppColors.card(brightness),
-              borderRadius: BorderRadius.circular(22),
+              borderRadius: BorderRadius.circular(24),
               border: Border.all(
                 color: AppColors.border(brightness),
                 width: 1,
               ),
+              boxShadow: isDark
+                  ? null
+                  : [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.04),
+                        blurRadius: 16,
+                        offset: const Offset(0, 6),
+                        spreadRadius: -4,
+                      ),
+                    ],
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -181,13 +197,13 @@ class CircularDetailScreen extends ConsumerWidget {
                   children: [
                     Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 9,
-                        vertical: 4,
+                        horizontal: 10,
+                        vertical: 4.5,
                       ),
                       decoration: BoxDecoration(
                         color:
                             deptColor.withValues(alpha: isDark ? 0.24 : 0.12),
-                        borderRadius: BorderRadius.circular(7),
+                        borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
                         circular.department.code,
@@ -198,8 +214,8 @@ class CircularDetailScreen extends ConsumerWidget {
                     ),
                     Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 9,
-                        vertical: 4,
+                        horizontal: 10,
+                        vertical: 4.5,
                       ),
                       decoration: BoxDecoration(
                         color: circular.status == CircularStatus.superseded
@@ -210,7 +226,7 @@ class CircularDetailScreen extends ConsumerWidget {
                                         : AppColors.systemOrangeLight)
                                     .withValues(alpha: isDark ? 0.22 : 0.14)
                                 : AppColors.neutralFill(brightness)),
-                        borderRadius: BorderRadius.circular(7),
+                        borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
                         circular.status == CircularStatus.superseded
@@ -227,18 +243,36 @@ class CircularDetailScreen extends ConsumerWidget {
                         ),
                       ),
                     ),
+                    if (circular.isMaster)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 4.5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: emerald.withValues(alpha: isDark ? 0.24 : 0.12),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          'MASTER',
+                          style: AppTextStyles.categoryTag(brightness).copyWith(
+                            color: emerald,
+                          ),
+                        ),
+                      ),
                   ],
                 ),
-                const SizedBox(height: 12),
-                if (heroTag != null)
+                const SizedBox(height: 14),
+                if (widget.heroTag != null)
                   Hero(
-                    tag: heroTag!,
+                    tag: widget.heroTag!,
                     child: Material(
                       type: MaterialType.transparency,
                       child: Text(
                         circular.title,
                         style: AppTextStyles.title2(brightness).copyWith(
-                          height: 1.25,
+                          height: 1.24,
+                          letterSpacing: -0.3,
                         ),
                       ),
                     ),
@@ -247,14 +281,24 @@ class CircularDetailScreen extends ConsumerWidget {
                   Text(
                     circular.title,
                     style: AppTextStyles.title2(brightness).copyWith(
-                      height: 1.25,
+                      height: 1.24,
+                      letterSpacing: -0.3,
                     ),
                   ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 10),
                 Text(
-                  circular.department.fullName,
+                  '${circular.circularNumber} · ${circular.formattedIssueDate}',
                   style: AppTextStyles.subheadline(brightness).copyWith(
                     color: AppColors.textSecondary(brightness),
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  circular.department.fullName,
+                  style: AppTextStyles.caption(brightness).copyWith(
+                    color: AppColors.textTertiary(brightness),
                   ),
                 ),
               ],
@@ -272,17 +316,18 @@ class CircularDetailScreen extends ConsumerWidget {
             const SizedBox(height: 14),
           ],
 
-          // Primary Action Bar (Built-in PDF Viewer + AI Summary + Annotate)
+          // Balanced Primary Action Bar (Open PDF + AI Summary + Bookmark & Share)
           Row(
             children: [
               Expanded(
-                flex: 3,
+                flex: 4,
                 child: BouncingTap(
                   onTap: () => pushPdfViewer(context, circular),
+                  borderRadius: BorderRadius.circular(16),
                   child: Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 14,
-                      vertical: 13,
+                      vertical: 14,
                     ),
                     decoration: BoxDecoration(
                       color: accent,
@@ -306,7 +351,7 @@ class CircularDetailScreen extends ConsumerWidget {
                                 .copyWith(
                               color: Colors.white,
                               fontWeight: FontWeight.w700,
-                              fontSize: 13,
+                              fontSize: 13.5,
                             ),
                           ),
                         ),
@@ -317,13 +362,14 @@ class CircularDetailScreen extends ConsumerWidget {
               ),
               const SizedBox(width: 8),
               Expanded(
-                flex: 3,
+                flex: 4,
                 child: BouncingTap(
                   onTap: () => showAiSummarySheet(context, circular: circular),
+                  borderRadius: BorderRadius.circular(16),
                   child: Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 12,
-                      vertical: 13,
+                      vertical: 14,
                     ),
                     decoration: BoxDecoration(
                       color: emerald.withValues(alpha: isDark ? 0.22 : 0.12),
@@ -351,7 +397,7 @@ class CircularDetailScreen extends ConsumerWidget {
                                 .copyWith(
                               color: emerald,
                               fontWeight: FontWeight.w700,
-                              fontSize: 13,
+                              fontSize: 13.5,
                             ),
                           ),
                         ),
@@ -363,9 +409,43 @@ class CircularDetailScreen extends ConsumerWidget {
               const SizedBox(width: 8),
               Semantics(
                 button: true,
-                label: 'Annotate PDF in built-in viewer',
+                label: isSaved ? 'Remove bookmark' : 'Bookmark circular',
                 child: BouncingTap(
-                  onTap: () => pushPdfViewer(context, circular),
+                  onTap: () => _toggleBookmark(context),
+                  borderRadius: BorderRadius.circular(16),
+                  child: Container(
+                    width: 46,
+                    height: 46,
+                    decoration: BoxDecoration(
+                      color: isSaved
+                          ? accent.withValues(alpha: isDark ? 0.24 : 0.12)
+                          : AppColors.card(brightness),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: isSaved
+                            ? accent.withValues(alpha: 0.45)
+                            : AppColors.border(brightness),
+                        width: 1,
+                      ),
+                    ),
+                    child: Icon(
+                      isSaved
+                          ? CupertinoIcons.bookmark_fill
+                          : CupertinoIcons.bookmark,
+                      size: 18,
+                      color:
+                          isSaved ? accent : AppColors.textPrimary(brightness),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Semantics(
+                button: true,
+                label: 'Share circular reference',
+                child: BouncingTap(
+                  onTap: () => _shareCircular(context),
+                  borderRadius: BorderRadius.circular(16),
                   child: Container(
                     width: 46,
                     height: 46,
@@ -378,8 +458,8 @@ class CircularDetailScreen extends ConsumerWidget {
                       ),
                     ),
                     child: Icon(
-                      CupertinoIcons.pencil_outline,
-                      size: 19,
+                      CupertinoIcons.share,
+                      size: 18,
                       color: AppColors.textPrimary(brightness),
                     ),
                   ),
@@ -388,16 +468,11 @@ class CircularDetailScreen extends ConsumerWidget {
             ],
           ),
 
-          const SizedBox(height: 10),
+          const SizedBox(height: 16),
 
-          // Save Offline status pill bar
-          _OfflineStatusBar(circular: circular),
-
-          const SizedBox(height: 14),
-
-          // Metadata Grid
+          // Compact Grouped iOS Metadata Table (hides empty/redundant rows)
           Container(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             decoration: BoxDecoration(
               color: AppColors.card(brightness),
               borderRadius: BorderRadius.circular(22),
@@ -422,19 +497,21 @@ class CircularDetailScreen extends ConsumerWidget {
                   label: 'Issue Date',
                   value: circular.formattedIssueDate,
                 ),
-                _metaDivider(brightness),
-                _MetadataRow(
-                  label: 'Effective Date',
-                  value: circular.formattedEffectiveDate,
-                ),
-                _metaDivider(brightness),
-                _MetadataRow(
-                  label: 'Compliance Deadline',
-                  value: circular.formattedDeadline ?? 'No fixed deadline',
-                  valueColor: circular.hasDeadline
-                      ? AppColors.negative(brightness)
-                      : AppColors.textSecondary(brightness),
-                ),
+                if (hasDistinctEffectiveDate) ...[
+                  _metaDivider(brightness),
+                  _MetadataRow(
+                    label: 'Effective Date',
+                    value: circular.formattedEffectiveDate,
+                  ),
+                ],
+                if (circular.hasDeadline) ...[
+                  _metaDivider(brightness),
+                  _MetadataRow(
+                    label: 'Compliance Deadline',
+                    value: circular.formattedDeadline!,
+                    valueColor: AppColors.negative(brightness),
+                  ),
+                ],
                 if (verifiedPages != null && verifiedPages > 0) ...[
                   _metaDivider(brightness),
                   _MetadataRow(
@@ -449,9 +526,9 @@ class CircularDetailScreen extends ConsumerWidget {
 
           const SizedBox(height: 14),
 
-          // Executive Summary & Key Directives
+          // Polished Summary & Key Directives Card
           Container(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
               color: AppColors.card(brightness),
               borderRadius: BorderRadius.circular(22),
@@ -469,42 +546,44 @@ class CircularDetailScreen extends ConsumerWidget {
                     color: accent,
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 10),
                 Text(
                   circular.summary,
-                  style: AppTextStyles.body(brightness).copyWith(height: 1.48),
+                  style: AppTextStyles.body(brightness).copyWith(height: 1.54),
                 ),
-                const SizedBox(height: 12),
-                for (final point in circular.keyHighlights)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.only(top: 6),
-                          child: Container(
-                            width: 6,
-                            height: 6,
-                            decoration: BoxDecoration(
-                              color: deptColor,
-                              shape: BoxShape.circle,
+                if (circular.keyHighlights.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  for (final point in circular.keyHighlights)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 9),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.only(top: 7),
+                            child: Container(
+                              width: 6,
+                              height: 6,
+                              decoration: BoxDecoration(
+                                color: deptColor,
+                                shape: BoxShape.circle,
+                              ),
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            point,
-                            style: AppTextStyles.callout(brightness).copyWith(
-                              color: AppColors.textPrimary(brightness),
-                              height: 1.4,
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              point,
+                              style: AppTextStyles.callout(brightness).copyWith(
+                                color: AppColors.textPrimary(brightness),
+                                height: 1.44,
+                              ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
+                ],
               ],
             ),
           ),
@@ -527,117 +606,6 @@ class CircularDetailScreen extends ConsumerWidget {
         padding: const EdgeInsets.symmetric(vertical: 10),
         child: Divider(height: 1, color: AppColors.border(brightness)),
       );
-}
-
-class _OfflineStatusBar extends ConsumerWidget {
-  const _OfflineStatusBar({required this.circular});
-
-  final CircularModel circular;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final brightness = Theme.of(context).brightness;
-    final emerald = AppColors.brandEmerald(brightness);
-    final accent = AppColors.accent(brightness);
-    final cacheState = ref.watch(offlineCacheProvider);
-    final entry = cacheState.entryFor(circular.id);
-    final isDownloading = cacheState.isDownloading(circular.id);
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: AppColors.card(brightness),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border(brightness), width: 1),
-      ),
-      child: Row(
-        children: [
-          Icon(
-            entry != null
-                ? CupertinoIcons.checkmark_seal_fill
-                : CupertinoIcons.cloud_download,
-            size: 18,
-            color: entry != null ? emerald : accent,
-          ),
-          const SizedBox(width: 9),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  entry != null ? 'Offline Ready' : 'Save PDF for Offline',
-                  style: AppTextStyles.subheadline(brightness).copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textPrimary(brightness),
-                  ),
-                ),
-                Text(
-                  entry != null
-                      ? 'Cached locally · ${entry.formattedSize}'
-                      : 'Access this circular without internet',
-                  style: AppTextStyles.caption(brightness),
-                ),
-              ],
-            ),
-          ),
-          if (isDownloading)
-            const CupertinoActivityIndicator()
-          else if (entry != null)
-            CupertinoButton(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              minimumSize: Size.zero,
-              onPressed: () async {
-                AppHaptics.selection();
-                await ref
-                    .read(offlineCacheProvider.notifier)
-                    .removeCached(circular.id);
-                if (!context.mounted) return;
-                showIosToast(
-                  context,
-                  message: 'Removed offline copy',
-                  icon: CupertinoIcons.trash,
-                );
-              },
-              child: Text(
-                'Remove',
-                style: AppTextStyles.caption(brightness).copyWith(
-                  color: AppColors.negative(brightness),
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            )
-          else
-            CupertinoButton(
-              color: accent.withValues(alpha: 0.14),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              minimumSize: Size.zero,
-              borderRadius: BorderRadius.circular(999),
-              onPressed: () async {
-                AppHaptics.light();
-                final saved = await ref
-                    .read(offlineCacheProvider.notifier)
-                    .cacheCircular(circular);
-                if (!context.mounted) return;
-                if (saved != null) {
-                  showIosToast(
-                    context,
-                    message: 'Saved offline (${saved.formattedSize})',
-                    icon: CupertinoIcons.checkmark_circle_fill,
-                  );
-                }
-              },
-              child: Text(
-                'Save Offline',
-                style: AppTextStyles.caption(brightness).copyWith(
-                  color: accent,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
 }
 
 class _MetadataRow extends StatelessWidget {

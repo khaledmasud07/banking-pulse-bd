@@ -10,10 +10,11 @@ import '../../features/search/presentation/search_screen.dart';
 import '../providers/navigation_provider.dart';
 import '../providers/notification_preferences_provider.dart';
 import '../services/circular_notification_service.dart';
+import '../utils/haptics.dart';
 import 'glass_tab_bar.dart';
 
-/// Root navigation shell hosting all 5 tabs over a floating frosted glass bar
-/// and monitoring app resume for newly published Bangladesh Bank circulars.
+/// Root navigation shell hosting all 5 tabs inside a swipeable `PageView`
+/// (`BouncingScrollPhysics`) synced bi-directionally with the floating glass tab bar.
 class MainShell extends ConsumerStatefulWidget {
   const MainShell({super.key});
 
@@ -31,9 +32,15 @@ class _MainShellState extends ConsumerState<MainShell>
     SavedScreen(),
   ];
 
+  late final PageController _pageController;
+  bool _isAnimatingTabTap = false;
+
   @override
   void initState() {
     super.initState();
+    _pageController = PageController(
+      initialPage: ref.read(navigationIndexProvider),
+    );
     WidgetsBinding.instance.addObserver(this);
     Future.microtask(() async {
       if (!mounted) return;
@@ -47,6 +54,7 @@ class _MainShellState extends ConsumerState<MainShell>
 
   @override
   void dispose() {
+    _pageController.dispose();
     WidgetsBinding.instance.removeObserver(this);
     CircularNotificationService.instance.dispose();
     super.dispose();
@@ -59,41 +67,54 @@ class _MainShellState extends ConsumerState<MainShell>
     }
   }
 
+  void _animateToTab(int index) {
+    if (!_pageController.hasClients) return;
+    final currentPage = _pageController.page?.round();
+    if (currentPage == index) return;
+    _isAnimatingTabTap = true;
+    _pageController
+        .animateToPage(
+          index,
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOutExpo,
+        )
+        .whenComplete(() {
+          if (mounted) _isAnimatingTabTap = false;
+        });
+  }
+
   @override
   Widget build(BuildContext context) {
     final selectedIndex = ref.watch(navigationIndexProvider);
+    ref.listen<int>(navigationIndexProvider, (_, next) {
+      _animateToTab(next);
+    });
 
     return Scaffold(
       extendBody: true,
       body: Stack(
         children: [
-          AnimatedSwitcher(
-            duration: const Duration(milliseconds: 300),
-            switchInCurve: Curves.easeOutExpo,
-            switchOutCurve: Curves.easeInCubic,
-            transitionBuilder: (child, animation) {
-              return FadeTransition(
-                opacity: animation,
-                child: SlideTransition(
-                  position: Tween<Offset>(
-                    begin: const Offset(0.03, 0),
-                    end: Offset.zero,
-                  ).animate(animation),
-                  child: child,
-                ),
-              );
+          PageView(
+            controller: _pageController,
+            physics: const BouncingScrollPhysics(),
+            onPageChanged: (index) {
+              if (_isAnimatingTabTap) return;
+              if (index != ref.read(navigationIndexProvider)) {
+                AppHaptics.selection();
+                ref.read(navigationIndexProvider.notifier).select(index);
+              }
             },
-            child: KeyedSubtree(
-              key: ValueKey(selectedIndex),
-              child: _pages[selectedIndex],
-            ),
+            children: _pages,
           ),
           Align(
             alignment: Alignment.bottomCenter,
             child: GlassTabBar(
               selectedIndex: selectedIndex,
-              onSelect: (index) =>
-                  ref.read(navigationIndexProvider.notifier).select(index),
+              pageController: _pageController,
+              onSelect: (index) {
+                ref.read(navigationIndexProvider.notifier).select(index);
+                _animateToTab(index);
+              },
             ),
           ),
         ],

@@ -3,8 +3,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/providers/notification_preferences_provider.dart';
 import '../../../core/providers/repositories_provider.dart';
+import '../../../core/repositories/circulars_repository.dart';
 import '../../../core/services/circular_notification_service.dart';
 import '../../../core/services/supabase_config.dart';
+import '../../../core/widgets/ios_pagination_widgets.dart';
 import '../data/mock_circulars_data.dart';
 import '../models/circular_model.dart';
 
@@ -36,11 +38,11 @@ class CircularsDataNotifier extends Notifier<List<CircularModel>> {
     return MockCircularsData.circulars;
   }
 
-  /// Re-fetches fresh circulars from repository (bypassing in-memory state).
-  Future<CircularsRefreshResult> refresh() async {
+  /// Re-fetches fresh circulars from Supabase and optionally checks live `bb.org.bd`.
+  Future<CircularsRefreshResult> refresh({bool includeLiveBb = false}) async {
     final previousIds = state.map((c) => c.id).toSet();
     final repo = ref.read(circularsRepositoryProvider);
-    final items = await repo.fetchCirculars();
+    final items = await repo.fetchCirculars(includeLiveBb: includeLiveBb);
     final added = items
         .where((c) => !previousIds.contains(c.id))
         .toList(growable: false);
@@ -244,17 +246,46 @@ class PaginatedCircularsNotifier extends Notifier<PaginatedCircularsState> {
   }
 
   Future<CircularsRefreshResult> refresh() async {
-    final refreshResult =
-        await ref.read(circularsDataProvider.notifier).refresh();
+    final repo = ref.read(circularsRepositoryProvider);
     final segment = ref.read(circularsSegmentProvider);
     final dept = ref.read(selectedDepartmentProvider);
-    await _fetchPage(
-      page: state.page,
-      pageSize: state.pageSize,
-      department: dept,
-      masterOnly: segment == CircularsSegment.master,
-      showSkeleton: false,
+    final masterOnly = segment == CircularsSegment.master;
+
+    // Fetch Supabase paginated slice AND live bb.org.bd top circulars in parallel.
+    final results = await Future.wait([
+      ref.read(circularsDataProvider.notifier).refresh(includeLiveBb: true),
+      repo.fetchCircularsPage(
+        page: 1,
+        pageSize: state.pageSize,
+        department: dept,
+        masterOnly: masterOnly,
+      ),
+      repo.fetchLiveBbRecentCirculars(),
+    ]);
+
+    final refreshResult = results[0] as CircularsRefreshResult;
+    final pageResult = results[1] as PaginatedResult<CircularModel>;
+    final liveItems = (results[2] as List<CircularModel>).where((c) {
+      if (dept != null && c.department != dept) return false;
+      if (masterOnly && !c.isMaster) return false;
+      return true;
+    }).toList(growable: false);
+
+    final merged = CircularsRepository.mergeLiveAndStored(
+      liveItems: liveItems,
+      storedItems: pageResult.items,
     );
+    final newlyMergedCount =
+        (merged.length - pageResult.items.length).clamp(0, merged.length);
+
+    state = PaginatedCircularsState(
+      items: merged,
+      totalCount: pageResult.totalCount + newlyMergedCount,
+      page: 1,
+      pageSize: pageResult.pageSize,
+      isLoading: false,
+    );
+
     return CircularsRefreshResult(
       totalCount: state.totalCount > 0
           ? state.totalCount

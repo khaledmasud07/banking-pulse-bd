@@ -1,3 +1,4 @@
+import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../features/ai_summary/models/ai_summary_model.dart';
@@ -7,13 +8,33 @@ import '../services/offline_cache_service.dart';
 import '../services/supabase_config.dart';
 import '../widgets/highlighted_text.dart';
 import '../widgets/ios_pagination_widgets.dart';
+import 'news_repository.dart';
 
-/// Fetches Bangladesh Bank circulars, amendment timelines, and cached Gemini
-/// AI summaries from Supabase, falling back seamlessly to mock datasets.
+/// Fetches Bangladesh Bank circulars, live `bb.org.bd` updates on refresh,
+/// amendment timelines, and cached Gemini AI summaries from Supabase.
 class CircularsRepository {
-  CircularsRepository({SupabaseClient? client}) : _overrideClient = client;
+  CircularsRepository({SupabaseClient? client, http.Client? httpClient})
+      : _overrideClient = client,
+        _httpClient = httpClient ?? http.Client();
 
   final SupabaseClient? _overrideClient;
+  final http.Client _httpClient;
+
+  static const String _bbCircularsUrl =
+      'https://www.bb.org.bd/en/index.php/mediaroom/circular';
+  static const Set<String> _junkTitles = {
+    '',
+    'download',
+    'pdf',
+    'view',
+    'english',
+    'bangla',
+    'bengali',
+    'click here',
+    'not available',
+    'n/a',
+    '-',
+  };
 
   SupabaseClient? get _client => _overrideClient ?? SupabaseConfig.clientOrNull;
 
@@ -114,44 +135,250 @@ class CircularsRepository {
     );
   }
 
-  Future<List<CircularModel>> fetchCirculars() async {
-    final client = _client;
-    if (client == null) return MockCircularsData.circulars;
-
+  /// Fetches the first ~40 newest rows directly from `bb.org.bd` circular listing
+  /// so freshly published circulars appear immediately before GitHub Actions syncs.
+  Future<List<CircularModel>> fetchLiveBbRecentCirculars({
+    int maxItems = 40,
+  }) async {
     try {
-      final rows = await client
-          .from('circulars')
-          .select()
-          .neq('title', 'Download')
-          .order('issue_date', ascending: false)
-          .limit(120);
+      final resp = await _httpClient.get(
+        Uri.parse(_bbCircularsUrl),
+        headers: const {
+          'User-Agent':
+              'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/128.0.0.0 Mobile Safari/537.36',
+          'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        },
+      ).timeout(const Duration(seconds: 12));
 
-      if (rows.isEmpty) return MockCircularsData.circulars;
-
-      final amendmentRows = await client.from('circular_amendments').select();
-
-      final byId = <String, Map<String, dynamic>>{
-        for (final r in rows)
-          (r['id'] as String): Map<String, dynamic>.from(r),
-      };
-
-      final mapped = rows.map((raw) {
-        final row = Map<String, dynamic>.from(raw);
-        final id = row['id'] as String;
-        final nodes = _buildTimelineNodes(
-          currentId: id,
-          byId: byId,
-          amendments: amendmentRows
-              .map((e) => Map<String, dynamic>.from(e))
-              .toList(growable: false),
-        );
-        return _mapCircularRow(row, nodes);
-      }).toList(growable: false);
-
-      return mapped;
+      if (resp.statusCode != 200 || resp.body.isEmpty) {
+        return const [];
+      }
+      return parseLiveBbCircularsHtml(resp.body, maxItems: maxItems);
     } catch (_) {
-      return MockCircularsData.circulars;
+      return const [];
     }
+  }
+
+  /// Parses the top rows of Bangladesh Bank's `mediaroom/circular` HTML table.
+  List<CircularModel> parseLiveBbCircularsHtml(
+    String html, {
+    int maxItems = 40,
+  }) {
+    final rowMatches = RegExp(
+      r'<tr\b[^>]*>([\s\S]*?)</tr>',
+      caseSensitive: false,
+    ).allMatches(html);
+
+    final results = <CircularModel>[];
+    final seenUrls = <String>{};
+
+    for (final rowMatch in rowMatches) {
+      final rowHtml = rowMatch.group(1) ?? '';
+      final tds = RegExp(
+        r'<td\b[^>]*>([\s\S]*?)</td>',
+        caseSensitive: false,
+      ).allMatches(rowHtml).map((m) => m.group(1) ?? '').toList(growable: false);
+
+      if (tds.length < 2) continue;
+
+      final pdfMatch = RegExp(
+        r'''href\s*=\s*["']([^"']*\.pdf(?:\?[^"']*)?)["']''',
+        caseSensitive: false,
+      ).firstMatch(tds.length > 2 ? tds.sublist(2).join(' ') : rowHtml);
+      if (pdfMatch == null) continue;
+
+      final rawHref = pdfMatch.group(1)!.trim();
+      final resolvedUrl = rawHref.startsWith('http')
+          ? OfflineCacheService.sanitizePdfUrl(rawHref)
+          : OfflineCacheService.sanitizePdfUrl(
+              'https://www.bb.org.bd${rawHref.startsWith('/') ? '' : '/'}$rawHref',
+            );
+      if (!resolvedUrl.toLowerCase().contains('bb.org.bd') ||
+          !seenUrls.add(resolvedUrl)) {
+        continue;
+      }
+
+      final dateRaw = NewsRepository.sanitizeHtmlToPlainText(tds[0]);
+      final issueDate = _parseBbDate(dateRaw);
+      if (issueDate == null) continue;
+
+      // Extract real subject strictly from subject td[1], removing anchor-only labels.
+      final td1WithoutDownloadAnchors = tds[1].replaceAllMapped(
+        RegExp(r'<a\b[^>]*>([\s\S]*?)</a>', caseSensitive: false),
+        (m) {
+          final txt = NewsRepository.sanitizeHtmlToPlainText(m.group(1) ?? '');
+          return _junkTitles.contains(txt.toLowerCase()) ? ' ' : txt;
+        },
+      );
+      final subject = NewsRepository.sanitizeHtmlToPlainText(
+        td1WithoutDownloadAnchors,
+      ).trim();
+      if (_junkTitles.contains(subject.toLowerCase()) || subject.length < 6) {
+        continue;
+      }
+
+      final dept = _inferDepartment(subject, resolvedUrl);
+      final split = _splitCircularNoAndTitle(subject, dept, issueDate);
+      final lowerTitle = split.$2.toLowerCase();
+      final status = lowerTitle.contains('supersed') ||
+              lowerTitle.contains('cancel')
+          ? CircularStatus.superseded
+          : (lowerTitle.contains('amend') ||
+                  lowerTitle.contains('partial modification') ||
+                  lowerTitle.contains('clarif'))
+              ? CircularStatus.amended
+              : CircularStatus.active;
+      final isMaster = lowerTitle.contains('master') ||
+          lowerTitle.contains('gfet') ||
+          lowerTitle.contains('loan classification') ||
+          lowerTitle.contains('single borrower');
+
+      results.add(
+        CircularModel(
+          id: 'live_${resolvedUrl.hashCode.abs()}',
+          circularNumber: split.$1,
+          department: dept,
+          title: split.$2,
+          summary:
+              'Live official Bangladesh Bank directive issued by ${dept.fullName}. Open the PDF viewer to read full circular instructions.',
+          keyHighlights: const [],
+          issueDate: issueDate,
+          effectiveDate: issueDate,
+          status: status,
+          keywords: [dept.code, if (isMaster) 'Master Circular'],
+          pdfUrl: resolvedUrl,
+          isMaster: isMaster,
+        ),
+      );
+
+      if (results.length >= maxItems) break;
+    }
+
+    return results;
+  }
+
+  DateTime? _parseBbDate(String raw) {
+    final cleaned = raw.replaceAll(',', ' ').replaceAll('.', '/').trim();
+    final dmy = RegExp(r'(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})').firstMatch(cleaned);
+    if (dmy != null) {
+      final d = int.tryParse(dmy.group(1)!);
+      final m = int.tryParse(dmy.group(2)!);
+      var y = int.tryParse(dmy.group(3)!);
+      if (d != null && m != null && y != null) {
+        if (y < 100) y += 2000;
+        if (y >= 1970 && y <= DateTime.now().year + 1 && m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+          return DateTime(y, m, d);
+        }
+      }
+    }
+    return DateTime.tryParse(cleaned);
+  }
+
+  BbDepartment _inferDepartment(String text, String url) {
+    final combined = '$text $url'.toUpperCase();
+    for (final dept in BbDepartment.values) {
+      if (combined.contains(dept.code)) return dept;
+    }
+    if (combined.contains('FE ')) return BbDepartment.feid;
+    return BbDepartment.brpd;
+  }
+
+  (String, String) _splitCircularNoAndTitle(
+    String raw,
+    BbDepartment dept,
+    DateTime issueDate,
+  ) {
+    final match = RegExp(
+      r'^([^:–—]{4,95}?(?:Circular(?:\s+Letter)?|Letter|Notification)\s*(?:No\.?|#)?\s*[A-Za-z0-9./()-]*\d+[A-Za-z0-9./()-]*)\s*[:\-–—]\s*(.+)$',
+      caseSensitive: false,
+    ).firstMatch(raw);
+    if (match != null) {
+      var no = match.group(1)!.trim();
+      final subj = match.group(2)!.trim();
+      if (!RegExp(r'\b(?:19|20)\d{2}\b').hasMatch(no)) {
+        no = '$no (${issueDate.year})';
+      }
+      if (subj.length >= 6) return (no, subj);
+    }
+    return ('${dept.code} (${issueDate.year})', raw);
+  }
+
+  Future<List<CircularModel>> fetchCirculars({bool includeLiveBb = false}) async {
+    final client = _client;
+    final liveFuture = includeLiveBb
+        ? fetchLiveBbRecentCirculars()
+        : Future.value(const <CircularModel>[]);
+
+    List<CircularModel> dbItems = MockCircularsData.circulars;
+    if (client != null) {
+      try {
+        final rows = await client
+            .from('circulars')
+            .select()
+            .neq('title', 'Download')
+            .order('issue_date', ascending: false)
+            .limit(120);
+
+        if (rows.isNotEmpty) {
+          final amendmentRows = await client.from('circular_amendments').select();
+
+          final byId = <String, Map<String, dynamic>>{
+            for (final r in rows)
+              (r['id'] as String): Map<String, dynamic>.from(r),
+          };
+
+          dbItems = rows.map((raw) {
+            final row = Map<String, dynamic>.from(raw);
+            final id = row['id'] as String;
+            final nodes = _buildTimelineNodes(
+              currentId: id,
+              byId: byId,
+              amendments: amendmentRows
+                  .map((e) => Map<String, dynamic>.from(e))
+                  .toList(growable: false),
+            );
+            return _mapCircularRow(row, nodes);
+          }).toList(growable: false);
+        }
+      } catch (_) {
+        dbItems = MockCircularsData.circulars;
+      }
+    }
+
+    final liveItems = await liveFuture;
+    if (liveItems.isEmpty) return dbItems;
+    return mergeLiveAndStored(liveItems: liveItems, storedItems: dbItems);
+  }
+
+  /// Prepends newly published `bb.org.bd` circulars not yet synced to Supabase
+  /// without duplicating records already present by circular number or PDF path.
+  static List<CircularModel> mergeLiveAndStored({
+    required List<CircularModel> liveItems,
+    required List<CircularModel> storedItems,
+  }) {
+    final seenKeys = <String>{};
+    for (final c in storedItems) {
+      seenKeys.add(c.circularNumber.trim().toLowerCase());
+      if (c.pdfUrl != null) {
+        seenKeys.add(Uri.tryParse(c.pdfUrl!)?.path.toLowerCase() ?? c.pdfUrl!);
+      }
+    }
+
+    final fresh = <CircularModel>[];
+    for (final live in liveItems) {
+      final noKey = live.circularNumber.trim().toLowerCase();
+      final pdfKey = live.pdfUrl != null
+          ? (Uri.tryParse(live.pdfUrl!)?.path.toLowerCase() ?? live.pdfUrl!)
+          : '';
+      if (seenKeys.contains(noKey) ||
+          (pdfKey.isNotEmpty && seenKeys.contains(pdfKey))) {
+        continue;
+      }
+      seenKeys.add(noKey);
+      if (pdfKey.isNotEmpty) seenKeys.add(pdfKey);
+      fresh.add(live);
+    }
+    return [...fresh, ...storedItems];
   }
 
   /// Real-time database-wide Supabase search across all 2010–2026 circulars:

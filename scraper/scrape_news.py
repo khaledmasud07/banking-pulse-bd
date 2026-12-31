@@ -82,41 +82,6 @@ class NewsSource:
 
 SOURCES: tuple[NewsSource, ...] = (
     NewsSource(
-        name="Google News BB & Policy (EN)",
-        url="https://news.google.com/rss/search?q=(%22Bangladesh+Bank%22+OR+%22BRPD%22+OR+%22policy+rate%22+OR+%22treasury%22)+Bangladesh+when:30d&hl=en-BD&gl=BD&ceid=BD:en",
-        kind="rss",
-        filter_keywords=True,
-        max_items=15,
-    ),
-    NewsSource(
-        name="Google News Banks, NPL & Islamic (EN)",
-        url="https://news.google.com/rss/search?q=(%22commercial+bank%22+OR+%22NPL%22+OR+%22liquidity%22+OR+%22Islamic+bank%22+OR+%22remittance%22)+Bangladesh+when:30d&hl=en-BD&gl=BD&ceid=BD:en",
-        kind="rss",
-        filter_keywords=True,
-        max_items=15,
-    ),
-    NewsSource(
-        name="Google News Forex, LC & CMSME (EN)",
-        url="https://news.google.com/rss/search?q=(%22forex+reserve%22+OR+%22letter+of+credit%22+OR+%22CMSME%22+OR+%22SME+loan%22+OR+%22BanglaQR%22)+Bangladesh+when:30d&hl=en-BD&gl=BD&ceid=BD:en",
-        kind="rss",
-        filter_keywords=True,
-        max_items=12,
-    ),
-    NewsSource(
-        name="Google News BD Banking (বাংলা)",
-        url="https://news.google.com/rss/search?q=(%22%E0%A6%AC%E0%A6%BE%E0%A6%82%E0%A6%B2%E0%A6%BE%E0%A6%A6%E0%A7%87%E0%A6%B6+%E0%A6%AC%E0%A7%8D%E0%A6%AF%E0%A6%BE%E0%A6%82%E0%A6%95%22+OR+%22%E0%A6%96%E0%A7%87%E0%A6%B2%E0%A6%BE%E0%A6%AA%E0%A6%BF+%E0%A6%8B%E0%A6%A3%22+OR+%22%E0%A6%AE%E0%A7%81%E0%A6%A6%E0%A7%8D%E0%A6%B0%E0%A6%BE%E0%A6%A8%E0%A7%80%E0%A6%A4%E0%A6%BF%22+OR+%22%E0%A6%B0%E0%A6%BF%E0%A6%9C%E0%A6%BE%E0%A6%B0%E0%A7%8D%E0%A6%AD%22)+when:30d&hl=bn&gl=BD&ceid=BD:bn",
-        kind="rss",
-        filter_keywords=True,
-        max_items=15,
-    ),
-    NewsSource(
-        name="Google News Commercial & MFS (বাংলা)",
-        url="https://news.google.com/rss/search?q=(%22%E0%A6%AC%E0%A6%BE%E0%A6%A3%E0%A6%BF%E0%A6%9C%E0%A7%8D%E0%A6%AF%E0%A6%BF%E0%A6%95+%E0%A6%AC%E0%A7%8D%E0%A6%AF%E0%A6%BE%E0%A6%82%E0%A6%95%22+OR+%22%E0%A6%87%E0%A6%B8%E0%A6%B2%E0%A6%BE%E0%A6%AE%E0%A7%80+%E0%A6%AC%E0%A7%8D%E0%A6%AF%E0%A6%BE%E0%A6%82%E0%A6%95%22+OR+%22%E0%A6%A4%E0%A6%BE%E0%A6%B0%E0%A6%B2%E0%A7%8D%E0%A6%AF%22+OR+%22%E0%A6%B0%E0%A7%87%E0%A6%AE%E0%A6%BF%E0%A6%9F%E0%A7%8D%E0%A6%AF%E0%A6%BE%E0%A6%A8%E0%A7%8D%E0%A6%B8%22)+when:30d&hl=bn&gl=BD&ceid=BD:bn",
-        kind="rss",
-        filter_keywords=True,
-        max_items=15,
-    ),
-    NewsSource(
         name="The Business Standard",
         url="https://www.tbsnews.net/economy/banking/rss.xml",
         kind="rss",
@@ -125,11 +90,19 @@ SOURCES: tuple[NewsSource, ...] = (
         fallback_html_url="https://www.tbsnews.net/economy/banking",
     ),
     NewsSource(
+        name="TBS Economy",
+        url="https://www.tbsnews.net/economy/rss.xml",
+        kind="rss",
+        filter_keywords=True,
+        max_items=15,
+        fallback_html_url="https://www.tbsnews.net/economy",
+    ),
+    NewsSource(
         name="The Daily Star Business",
         url="https://www.thedailystar.net/business/rss.xml",
         kind="rss",
         filter_keywords=True,
-        max_items=12,
+        max_items=15,
         fallback_html_url="https://www.thedailystar.net/business/economy",
     ),
     NewsSource(
@@ -137,6 +110,13 @@ SOURCES: tuple[NewsSource, ...] = (
         url="https://thefinancialexpress.com.bd/economy",
         kind="html",
         filter_keywords=False,
+        max_items=15,
+    ),
+    NewsSource(
+        name="New Age Business",
+        url="https://www.newagebd.net/articlelist/26/business",
+        kind="html",
+        filter_keywords=True,
         max_items=12,
     ),
     NewsSource(
@@ -144,7 +124,7 @@ SOURCES: tuple[NewsSource, ...] = (
         url="https://www.prothomalo.com/feed/",
         kind="rss",
         filter_keywords=True,
-        max_items=12,
+        max_items=15,
         fallback_html_url="https://www.prothomalo.com/business",
     ),
     NewsSource(
@@ -152,14 +132,14 @@ SOURCES: tuple[NewsSource, ...] = (
         url="https://bonikbarta.com/bangladesh",
         kind="html",
         filter_keywords=True,
-        max_items=10,
+        max_items=12,
     ),
     NewsSource(
         name="সমকাল",
         url="https://samakal.com/economics",
         kind="html",
         filter_keywords=False,
-        max_items=10,
+        max_items=12,
     ),
     NewsSource(
         name="শেয়ার বিজ",
@@ -175,6 +155,41 @@ SOURCES: tuple[NewsSource, ...] = (
         kind="html",
         filter_keywords=True,
         max_items=10,
+    ),
+    NewsSource(
+        name="Google News BB & Policy (EN)",
+        url="https://news.google.com/rss/search?q=(%22Bangladesh+Bank%22+OR+%22BRPD%22+OR+%22policy+rate%22+OR+%22treasury%22)+Bangladesh+when:7d&hl=en-BD&gl=BD&ceid=BD:en",
+        kind="rss",
+        filter_keywords=True,
+        max_items=15,
+    ),
+    NewsSource(
+        name="Google News Banks, NPL & Islamic (EN)",
+        url="https://news.google.com/rss/search?q=(%22commercial+bank%22+OR+%22NPL%22+OR+%22liquidity%22+OR+%22Islamic+bank%22+OR+%22remittance%22)+Bangladesh+when:7d&hl=en-BD&gl=BD&ceid=BD:en",
+        kind="rss",
+        filter_keywords=True,
+        max_items=15,
+    ),
+    NewsSource(
+        name="Google News Forex, LC & CMSME (EN)",
+        url="https://news.google.com/rss/search?q=(%22forex+reserve%22+OR+%22letter+of+credit%22+OR+%22CMSME%22+OR+%22SME+loan%22+OR+%22BanglaQR%22)+Bangladesh+when:7d&hl=en-BD&gl=BD&ceid=BD:en",
+        kind="rss",
+        filter_keywords=True,
+        max_items=12,
+    ),
+    NewsSource(
+        name="Google News BD Banking (বাংলা)",
+        url="https://news.google.com/rss/search?q=(%22%E0%A6%AC%E0%A6%BE%E0%A6%82%E0%A6%B2%E0%A6%BE%E0%A6%A6%E0%A7%87%E0%A6%B6+%E0%A6%AC%E0%A7%8D%E0%A6%AF%E0%A6%BE%E0%A6%82%E0%A6%95%22+OR+%22%E0%A6%96%E0%A7%87%E0%A6%B2%E0%A6%BE%E0%A6%AA%E0%A6%BF+%E0%A6%8B%E0%A6%A3%22+OR+%22%E0%A6%AE%E0%A7%81%E0%A6%A6%E0%A7%8D%E0%A6%B0%E0%A6%BE%E0%A6%A8%E0%A7%80%E0%A6%A4%E0%A6%BF%22+OR+%22%E0%A6%B0%E0%A6%BF%E0%A6%9C%E0%A6%BE%E0%A6%B0%E0%A7%8D%E0%A6%AD%22)+when:7d&hl=bn&gl=BD&ceid=BD:bn",
+        kind="rss",
+        filter_keywords=True,
+        max_items=15,
+    ),
+    NewsSource(
+        name="Google News Commercial & MFS (বাংলা)",
+        url="https://news.google.com/rss/search?q=(%22%E0%A6%AC%E0%A6%BE%E0%A6%A3%E0%A6%BF%E0%A6%9C%E0%A7%8D%E0%A6%AF%E0%A6%BF%E0%A6%95+%E0%A6%AC%E0%A7%8D%E0%A6%AF%E0%A6%BE%E0%A6%82%E0%A6%95%22+OR+%22%E0%A6%87%E0%A6%B8%E0%A6%B2%E0%A6%BE%E0%A6%AE%E0%A7%80+%E0%A6%AC%E0%A7%8D%E0%A6%AF%E0%A6%BE%E0%A6%82%E0%A6%95%22+OR+%22%E0%A6%A4%E0%A6%BE%E0%A6%B0%E0%A6%B2%E0%A7%8D%E0%A6%AF%22+OR+%22%E0%A6%B0%E0%A7%87%E0%A6%AE%E0%A6%BF%E0%A6%9F%E0%A7%8D%E0%A6%AF%E0%A6%BE%E0%A6%A8%E0%A7%8D%E0%A6%B8%22)+when:7d&hl=bn&gl=BD&ceid=BD:bn",
+        kind="rss",
+        filter_keywords=True,
+        max_items=15,
     ),
     NewsSource(
         name="IMF / World Bank BD",
@@ -510,6 +525,19 @@ def _extract_article_details(
         if len(bs_md) > len(extracted_md):
             extracted_md = bs_md
 
+    if len(extracted_md) < 80:
+        for meta_attrs in (
+            {"property": "og:description"},
+            {"name": "description"},
+            {"name": "twitter:description"},
+        ):
+            m_tag = soup.find("meta", attrs=meta_attrs)
+            if m_tag and m_tag.get("content"):
+                desc_txt = _strip_html(str(m_tag["content"]))
+                if len(desc_txt) > len(extracted_md):
+                    extracted_md = desc_txt
+                    break
+
     return resolved_url, extracted_md, image_url
 
 
@@ -592,13 +620,11 @@ def fetch_rss_source(client: httpx.Client, source: NewsSource) -> list[ScrapedAr
                 )
                 else summary
             )
-            body = extracted_md if len(extracted_md) >= 120 else clean_summary
+            body = extracted_md if len(extracted_md) >= 80 else clean_summary
             if not body:
                 resolved_src = entry_source or source.name
-                body = (
-                    f"Reported by {resolved_src}. Use the in-app Source WebView "
-                    "toggle above to inspect the full original article."
-                )
+                inferred_cat = _infer_category(title)
+                body = f"{title} — {inferred_cat} report by {resolved_src}."
 
             if not _is_relevant(f"{title} {body[:400]}"):
                 continue
