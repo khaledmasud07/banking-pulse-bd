@@ -64,89 +64,101 @@ class ForexCrossRatesStrip extends StatelessWidget {
     final isDark = brightness == Brightness.dark;
     final usdBdt = _usdBdtRate();
 
-    return SizedBox(
-      height: 44,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        physics: const BouncingScrollPhysics(),
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        itemCount: _specs.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 8),
-        itemBuilder: (context, index) {
-          final spec = _specs[index];
-          final rate = usdBdt * spec.usdRatio;
-          final isUp = spec.deltaPercent >= 0;
-          final deltaColor = isUp
-              ? AppColors.positive(brightness)
-              : AppColors.negative(brightness);
-          final arrow = isUp ? '▲' : '▼';
-          final deltaText =
-              '${spec.deltaPercent.abs().toStringAsFixed(2)}%';
+    Widget buildChip(_FxCrossSpec spec) {
+      final rate = usdBdt * spec.usdRatio;
+      final isUp = spec.deltaPercent >= 0;
+      final deltaColor = isUp
+          ? AppColors.positive(brightness)
+          : AppColors.negative(brightness);
+      final arrow = isUp ? '▲' : '▼';
+      final deltaText = '${spec.deltaPercent.abs().toStringAsFixed(2)}%';
 
-          return BouncingTap(
-            onTap: () => showIosToast(
-              context,
-              message:
-                  '${spec.code}/BDT ৳${rate.toStringAsFixed(spec.decimals)} ($arrow $deltaText)',
+      return BouncingTap(
+        onTap: () => showIosToast(
+          context,
+          message:
+              '${spec.code}/BDT ৳${rate.toStringAsFixed(spec.decimals)} ($arrow $deltaText)',
+        ),
+        borderRadius: BorderRadius.circular(13),
+        child: Container(
+          height: 39,
+          constraints: const BoxConstraints(minWidth: 164),
+          padding: const EdgeInsets.symmetric(horizontal: 13),
+          decoration: BoxDecoration(
+            color: AppColors.card(brightness),
+            borderRadius: BorderRadius.circular(13),
+            border: Border.all(
+              color: isDark
+                  ? Colors.white.withValues(alpha: 0.10)
+                  : Colors.black.withValues(alpha: 0.06),
+              width: 0.6,
             ),
-            borderRadius: BorderRadius.circular(14),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-              decoration: BoxDecoration(
-                color: AppColors.card(brightness),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: AppColors.border(brightness),
-                  width: 1,
+          ),
+          alignment: Alignment.centerLeft,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(spec.flag, style: const TextStyle(fontSize: 13)),
+              const SizedBox(width: 6),
+              Text(
+                '${spec.code}/BDT',
+                style: AppTextStyles.caption(brightness).copyWith(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textSecondary(brightness),
                 ),
-                boxShadow: isDark
-                    ? null
-                    : [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.03),
-                          blurRadius: 8,
-                          offset: const Offset(0, 2),
-                        ),
-                      ],
               ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(spec.flag, style: const TextStyle(fontSize: 13)),
-                  const SizedBox(width: 6),
-                  Text(
-                    '${spec.code}/BDT',
-                    style: AppTextStyles.caption(brightness).copyWith(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.textSecondary(brightness),
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    '৳${rate.toStringAsFixed(spec.decimals)}',
-                    style: AppTextStyles.caption(brightness).copyWith(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.textPrimary(brightness),
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                  const SizedBox(width: 5),
-                  Text(
-                    '$arrow$deltaText',
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w700,
-                      color: deltaColor,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ],
+              const SizedBox(width: 6),
+              Text(
+                '৳${rate.toStringAsFixed(spec.decimals)}',
+                style: AppTextStyles.caption(brightness).copyWith(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textPrimary(brightness),
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
-            ),
-          );
-        },
+              const SizedBox(width: 5),
+              Text(
+                '$arrow$deltaText',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: deltaColor,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      physics: const BouncingScrollPhysics(),
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              buildChip(_specs[0]),
+              const SizedBox(width: 8),
+              buildChip(_specs[1]),
+              const SizedBox(width: 8),
+              buildChip(_specs[2]),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              buildChip(_specs[3]),
+              const SizedBox(width: 8),
+              buildChip(_specs[4]),
+            ],
+          ),
+        ],
       ),
     );
   }

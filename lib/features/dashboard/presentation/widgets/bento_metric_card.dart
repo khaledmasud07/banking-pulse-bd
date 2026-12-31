@@ -55,21 +55,24 @@ class BentoMetricCard extends StatelessWidget {
                 const Color(0xFFFAFAFC),
               ],
       ),
-      borderRadius: BorderRadius.circular(24),
+      borderRadius: BorderRadius.circular(20),
       border: Border.all(
         color: isDark
-            ? Colors.white.withValues(alpha: 0.12)
-            : Colors.black.withValues(alpha: 0.06),
-        width: 0.5,
+            ? Colors.white.withValues(alpha: 0.10)
+            : Colors.black.withValues(alpha: 0.05),
+        width: 0.6,
       ),
     );
 
     return BouncingTap(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(24),
+      borderRadius: BorderRadius.circular(20),
       child: Container(
         decoration: cardDecoration,
-        padding: EdgeInsets.all(metric.isWide ? 20 : 18),
+        padding: EdgeInsets.symmetric(
+          horizontal: metric.isWide ? 16 : 14,
+          vertical: metric.isWide ? 14 : 12,
+        ),
         child: metric.isWide
             ? _WideCardContent(metric: metric, sparkColor: sparkColor)
             : _CompactCardContent(metric: metric, sparkColor: sparkColor),
@@ -117,7 +120,7 @@ class _WideCardContent extends StatelessWidget {
             UpdatedBadge(label: metric.lastUpdated),
           ],
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 6),
         Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
@@ -132,38 +135,40 @@ class _WideCardContent extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: AppTextStyles.subheadline(brightness).copyWith(
                       fontWeight: FontWeight.w600,
+                      fontSize: 12.5,
                       color: AppColors.textPrimary(brightness),
                     ),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 3),
                   FittedBox(
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerLeft,
                     child: Text(
                       metric.value,
                       style: AppTextStyles.metricHero(brightness, large: true)
-                          .copyWith(fontSize: 28),
+                          .copyWith(fontSize: 23),
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 5),
                   DeltaBadge(
                     deltaText: metric.deltaText,
                     direction: metric.deltaDirection,
                     sentiment: metric.deltaSentiment,
+                    compact: true,
                   ),
                 ],
               ),
             ),
-            const SizedBox(width: 14),
+            const SizedBox(width: 12),
             Expanded(
               flex: 5,
               child: Padding(
-                padding: const EdgeInsets.only(bottom: 4),
+                padding: const EdgeInsets.only(bottom: 2),
                 child: SparklineChart(
                   points: metric.sparklinePoints,
                   lineColor: sparkColor,
-                  height: 56,
-                  strokeWidth: 2.7,
+                  height: 38,
+                  strokeWidth: 1.9,
                 ),
               ),
             ),
@@ -208,35 +213,37 @@ class _CompactCardContent extends StatelessWidget {
             UpdatedBadge(label: metric.lastUpdated),
           ],
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 5),
         Text(
           metric.title,
-          maxLines: 2,
+          maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: AppTextStyles.subheadline(brightness).copyWith(
             fontWeight: FontWeight.w600,
             color: AppColors.textPrimary(brightness),
-            fontSize: 12.5,
-            height: 1.24,
+            fontSize: 12,
+            height: 1.2,
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 5),
         FittedBox(
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
           child: Text(
             metric.value,
-            style: AppTextStyles.metricHero(brightness),
+            style: AppTextStyles.metricHero(brightness).copyWith(
+              fontSize: 18,
+            ),
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 5),
         SparklineChart(
           points: metric.sparklinePoints,
           lineColor: sparkColor,
-          height: 36,
-          strokeWidth: 2.35,
+          height: 26,
+          strokeWidth: 1.8,
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
         DeltaBadge(
           deltaText: metric.deltaText,
           direction: metric.deltaDirection,

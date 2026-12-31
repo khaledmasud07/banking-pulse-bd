@@ -1,41 +1,120 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
+import '../../../core/providers/bookmarks_provider.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../core/utils/apk_share_helper.dart';
 import '../../../core/utils/haptics.dart';
 import '../../../core/utils/mailto_launcher.dart';
 import '../../../core/widgets/bouncing_tap.dart';
 import '../../../core/widgets/glass_container.dart';
 import '../../../core/widgets/ios_screen_header.dart';
 import '../../../core/widgets/ios_toast.dart';
-import 'widgets/bookmarks_view.dart';
-import 'widgets/deadlines_calendar_view.dart';
+import 'bank_holiday_screen.dart';
+import 'bookmarks_screen.dart';
+import 'portal_webview_screen.dart';
 
-enum _SavedSegment { bookmarks, deadlines }
-
-/// Phase 4 Saved Tab combining offline-cached Bookmarks, an automatic
-/// Apple Calendar-styled compliance Deadline Tracker, and Creator/Feedback cards.
-class SavedScreen extends StatefulWidget {
+/// More Tab hosting Bookmarks, Bank Holiday Calendar, Official BB Portals,
+/// Share App, Executive Creator profile, Feedback Box, and dynamic version footer.
+class SavedScreen extends ConsumerStatefulWidget {
   const SavedScreen({super.key});
 
   @override
-  State<SavedScreen> createState() => _SavedScreenState();
+  ConsumerState<SavedScreen> createState() => _SavedScreenState();
 }
 
-class _SavedScreenState extends State<SavedScreen>
+class _SavedScreenState extends ConsumerState<SavedScreen>
     with AutomaticKeepAliveClientMixin {
-  _SavedSegment _segment = _SavedSegment.bookmarks;
   final TextEditingController _feedbackController = TextEditingController();
+  late final Future<PackageInfo?> _packageInfoFuture = _loadPackageInfo();
+  bool _isPreparingApkShare = false;
+
+  static const List<({String title, String subtitle, String url, IconData icon})>
+      _officialPortals = [
+    (
+      title: 'Bangladesh Bank Website',
+      subtitle: 'www.bb.org.bd',
+      url: 'https://www.bb.org.bd',
+      icon: CupertinoIcons.globe,
+    ),
+    (
+      title: 'CIB Online Portal',
+      subtitle: 'cib.bb.org.bd',
+      url: 'https://cib.bb.org.bd',
+      icon: CupertinoIcons.shield_lefthalf_fill,
+    ),
+    (
+      title: 'Online Foreign Exchange (FX)',
+      subtitle: 'FX & Monetary Economic Data',
+      url: 'https://www.bb.org.bd/en/index.php/econdata/exchangerate',
+      icon: CupertinoIcons.money_dollar_circle,
+    ),
+    (
+      title: 'Daily Rate of Exchange',
+      subtitle: 'Interbank BDT Exchange Rates',
+      url: 'https://www.bb.org.bd/en/index.php/econdata/exchangerate',
+      icon: CupertinoIcons.chart_bar_alt_fill,
+    ),
+  ];
 
   @override
   bool get wantKeepAlive => true;
+
+  Future<PackageInfo?> _loadPackageInfo() async {
+    try {
+      return await PackageInfo.fromPlatform();
+    } catch (_) {
+      return null;
+    }
+  }
 
   @override
   void dispose() {
     _feedbackController.dispose();
     super.dispose();
+  }
+
+  void _openBookmarks() {
+    AppHaptics.light();
+    Navigator.of(context).push(
+      CupertinoPageRoute<void>(
+        builder: (_) => const BookmarksScreen(),
+      ),
+    );
+  }
+
+  void _openHolidayCalendar() {
+    AppHaptics.light();
+    Navigator.of(context).push(
+      CupertinoPageRoute<void>(
+        builder: (_) => const BankHolidayScreen(),
+      ),
+    );
+  }
+
+  Future<void> _shareApp() async {
+    if (_isPreparingApkShare) return;
+    AppHaptics.light();
+    setState(() => _isPreparingApkShare = true);
+    try {
+      final shared = await ApkShareHelper.shareAppApk();
+      if (!mounted) return;
+      if (!shared) {
+        showIosToast(
+          context,
+          message: 'App invite copied to clipboard',
+          icon: CupertinoIcons.doc_on_clipboard,
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isPreparingApkShare = false);
+      }
+    }
   }
 
   Future<void> _sendFeedback() async {
@@ -93,6 +172,10 @@ class _SavedScreenState extends State<SavedScreen>
     super.build(context);
     final brightness = Theme.of(context).brightness;
     final isDark = brightness == Brightness.dark;
+    final accent = AppColors.accent(brightness);
+    final emerald = AppColors.brandEmerald(brightness);
+    final bookmarks = ref.watch(bookmarksProvider);
+    final totalSaved = bookmarks.totalCount;
     final bottomSpace = MediaQuery.paddingOf(context).bottom + 104;
 
     return ColoredBox(
@@ -111,100 +194,292 @@ class _SavedScreenState extends State<SavedScreen>
             ),
             sliver: const SliverToBoxAdapter(
               child: IosScreenHeader(
-                eyebrow: 'PERSONAL LIBRARY',
-                title: 'Saved',
+                eyebrow: 'LIBRARY & PROFILE',
+                title: 'More',
               ),
             ),
           ),
 
-          // Segmented Control: Bookmarks | Deadlines
+          // Grouped iOS Menu: Bookmarks, Bank Holiday Calendar & Share App
           SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
             sliver: SliverToBoxAdapter(
-              child: SizedBox(
-                width: double.infinity,
-                child: CupertinoSlidingSegmentedControl<_SavedSegment>(
-                  groupValue: _segment,
-                  thumbColor: isDark ? const Color(0xFF3A3A3C) : Colors.white,
-                  backgroundColor: AppColors.neutralFill(brightness),
-                  onValueChanged: (value) {
-                    if (value == null) return;
-                    AppHaptics.light();
-                    setState(() => _segment = value);
-                  },
-                  children: {
-                    _SavedSegment.bookmarks: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      child: Text(
-                        'Bookmarks',
-                        style: AppTextStyles.subheadline(brightness).copyWith(
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.textPrimary(brightness),
+              child: GlassContainer(
+                borderRadius: BorderRadius.circular(22),
+                blurSigma: 20,
+                padding: EdgeInsets.zero,
+                backgroundColor:
+                    isDark ? const Color(0xCC1C1C1E) : const Color(0xE6FFFFFF),
+                borderColor: AppColors.border(brightness),
+                shadows: isDark
+                    ? const []
+                    : [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.04),
+                          blurRadius: 14,
+                          offset: const Offset(0, 5),
+                          spreadRadius: -4,
                         ),
-                      ),
+                      ],
+                child: Column(
+                  children: [
+                    _GroupedMenuTile(
+                      brightness: brightness,
+                      icon: CupertinoIcons.bookmark_fill,
+                      iconColor: accent,
+                      title: 'Bookmarks',
+                      subtitle: 'Saved circulars and news briefings',
+                      trailingBadge: '$totalSaved saved',
+                      onTap: _openBookmarks,
                     ),
-                    _SavedSegment.deadlines: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      child: Text(
-                        'Deadlines',
-                        style: AppTextStyles.subheadline(brightness).copyWith(
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.textPrimary(brightness),
-                        ),
-                      ),
+                    Divider(
+                      height: 1,
+                      indent: 66,
+                      color: AppColors.border(brightness),
                     ),
-                  },
+                    _GroupedMenuTile(
+                      brightness: brightness,
+                      icon: CupertinoIcons.calendar,
+                      iconColor: emerald,
+                      title: 'Bank Holiday Calendar',
+                      subtitle: 'Official Bangladesh Bank holidays',
+                      onTap: _openHolidayCalendar,
+                    ),
+                    Divider(
+                      height: 1,
+                      indent: 66,
+                      color: AppColors.border(brightness),
+                    ),
+                    _GroupedMenuTile(
+                      brightness: brightness,
+                      icon: CupertinoIcons.share,
+                      iconColor: isDark
+                          ? AppColors.systemIndigoDark
+                          : AppColors.systemIndigoLight,
+                      title: 'Share App with Colleagues',
+                      subtitle: _isPreparingApkShare
+                          ? 'Preparing official APK file...'
+                          : 'Share installer APK & intro directly',
+                      isLoading: _isPreparingApkShare,
+                      onTap: _shareApp,
+                    ),
+                  ],
                 ),
               ),
             ),
           ),
 
+          // Official BB Portals Section
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
-            sliver: SliverToBoxAdapter(
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 240),
-                switchInCurve: Curves.easeOutCubic,
-                switchOutCurve: Curves.easeInCubic,
-                transitionBuilder: (child, animation) => FadeTransition(
-                  opacity: animation,
-                  child: SlideTransition(
-                    position: Tween<Offset>(
-                      begin: const Offset(0, 0.025),
-                      end: Offset.zero,
-                    ).animate(animation),
-                    child: child,
-                  ),
-                ),
-                child: _segment == _SavedSegment.bookmarks
-                    ? const BookmarksView(key: ValueKey('bookmarks'))
-                    : const DeadlinesCalendarView(key: ValueKey('deadlines')),
-              ),
-            ),
-          ),
-
-          // Creator Details & Suggestion / Complaint Box
-          SliverPadding(
-            padding: EdgeInsets.fromLTRB(16, 4, 16, bottomSpace),
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
             sliver: SliverToBoxAdapter(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Divider(height: 1, color: AppColors.border(brightness)),
-                  const SizedBox(height: 18),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 4, bottom: 8),
+                    child: Text(
+                      'OFFICIAL PORTALS',
+                      style: AppTextStyles.categoryTag(brightness).copyWith(
+                        color: AppColors.textSecondary(brightness),
+                      ),
+                    ),
+                  ),
+                  GlassContainer(
+                    borderRadius: BorderRadius.circular(22),
+                    blurSigma: 20,
+                    padding: EdgeInsets.zero,
+                    backgroundColor: isDark
+                        ? const Color(0xCC1C1C1E)
+                        : const Color(0xE6FFFFFF),
+                    borderColor: AppColors.border(brightness),
+                    shadows: isDark
+                        ? const []
+                        : [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.04),
+                              blurRadius: 14,
+                              offset: const Offset(0, 5),
+                              spreadRadius: -4,
+                            ),
+                          ],
+                    child: Column(
+                      children: [
+                        for (int i = 0; i < _officialPortals.length; i++) ...[
+                          _GroupedMenuTile(
+                            brightness: brightness,
+                            icon: _officialPortals[i].icon,
+                            iconColor: emerald,
+                            title: _officialPortals[i].title,
+                            subtitle: _officialPortals[i].subtitle,
+                            onTap: () => pushPortalWebView(
+                              context,
+                              title: _officialPortals[i].title,
+                              url: _officialPortals[i].url,
+                            ),
+                          ),
+                          if (i < _officialPortals.length - 1)
+                            Divider(
+                              height: 1,
+                              indent: 66,
+                              color: AppColors.border(brightness),
+                            ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          // Elevated Creator Card + Suggestion / Complaint Box + Footer
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(16, 0, 16, bottomSpace),
+            sliver: SliverToBoxAdapter(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                   _CreatorDetailsCard(brightness: brightness),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 14),
                   _FeedbackBoxCard(
                     brightness: brightness,
                     controller: _feedbackController,
                     onSend: _sendFeedback,
                     onCopyEmail: _copyEmail,
                   ),
+                  const SizedBox(height: 20),
+                  FutureBuilder<PackageInfo?>(
+                    future: _packageInfoFuture,
+                    builder: (context, snapshot) {
+                      final info = snapshot.data;
+                      final footer = info != null
+                          ? 'Data Source: bb.org.bd · v${info.version} (Build ${info.buildNumber})'
+                          : 'Data Source: bb.org.bd';
+                      return Center(
+                        child: Text(
+                          footer,
+                          textAlign: TextAlign.center,
+                          style: AppTextStyles.caption(brightness).copyWith(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textTertiary(brightness),
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
                 ],
               ),
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _GroupedMenuTile extends StatelessWidget {
+  const _GroupedMenuTile({
+    required this.brightness,
+    required this.icon,
+    required this.iconColor,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    this.trailingBadge,
+    this.isLoading = false,
+  });
+
+  final Brightness brightness;
+  final IconData icon;
+  final Color iconColor;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+  final String? trailingBadge;
+  final bool isLoading;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = brightness == Brightness.dark;
+
+    return BouncingTap(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
+        child: Row(
+          children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: iconColor.withValues(alpha: isDark ? 0.24 : 0.12),
+                borderRadius: BorderRadius.circular(11),
+              ),
+              child: Icon(
+                icon,
+                size: 18,
+                color: iconColor,
+              ),
+            ),
+            const SizedBox(width: 13),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: AppTextStyles.headline(brightness).copyWith(
+                      fontSize: 15,
+                    ),
+                  ),
+                  const SizedBox(height: 1),
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyles.caption(brightness).copyWith(
+                      color: AppColors.textSecondary(brightness),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (trailingBadge != null) ...[
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                decoration: BoxDecoration(
+                  color: AppColors.neutralFill(brightness),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  trailingBadge!,
+                  style: AppTextStyles.caption(brightness).copyWith(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textSecondary(brightness),
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+            ],
+            if (isLoading)
+              const Padding(
+                padding: EdgeInsets.only(right: 2),
+                child: CupertinoActivityIndicator(radius: 9),
+              )
+            else
+              Icon(
+                CupertinoIcons.chevron_right,
+                size: 16,
+                color: AppColors.textTertiary(brightness),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -222,75 +497,155 @@ class _CreatorDetailsCard extends StatelessWidget {
     final emerald = AppColors.brandEmerald(brightness);
 
     return GlassContainer(
-      borderRadius: BorderRadius.circular(22),
-      blurSigma: 20,
-      padding: const EdgeInsets.all(16),
+      borderRadius: BorderRadius.circular(24),
+      blurSigma: 24,
+      padding: const EdgeInsets.all(18),
       backgroundColor:
-          isDark ? const Color(0xCC1C1C1E) : const Color(0xE6FFFFFF),
-      borderColor: AppColors.border(brightness),
-      shadows: isDark
-          ? const []
-          : [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.04),
-                blurRadius: 14,
-                offset: const Offset(0, 5),
-                spreadRadius: -4,
-              ),
-            ],
-      child: Row(
+          isDark ? const Color(0xE00A1924) : const Color(0xF5F4FAF8),
+      borderColor: emerald.withValues(alpha: isDark ? 0.42 : 0.28),
+      shadows: [
+        BoxShadow(
+          color: (isDark ? emerald : Colors.black)
+              .withValues(alpha: isDark ? 0.16 : 0.05),
+          blurRadius: 18,
+          offset: const Offset(0, 6),
+          spreadRadius: -4,
+        ),
+      ],
+      child: Stack(
         children: [
-          Container(
-            width: 46,
-            height: 46,
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  emerald.withValues(alpha: isDark ? 0.34 : 0.18),
-                  accent.withValues(alpha: isDark ? 0.28 : 0.14),
-                ],
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(20),
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: isDark
+                      ? [
+                          emerald.withValues(alpha: 0.20),
+                          const Color(0xFF0A2540).withValues(alpha: 0.36),
+                        ]
+                      : [
+                          emerald.withValues(alpha: 0.10),
+                          const Color(0xFF0A2540).withValues(alpha: 0.05),
+                        ],
+                ),
               ),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: emerald.withValues(alpha: isDark ? 0.35 : 0.22),
-              ),
-            ),
-            child: Icon(
-              CupertinoIcons.person_crop_circle_fill,
-              size: 26,
-              color: emerald,
             ),
           ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'ABOUT CREATOR',
-                  style: AppTextStyles.categoryTag(brightness).copyWith(
-                    color: emerald,
+          Row(
+            children: [
+              // Circular real photo avatar with crisp accent ring + KM fallback
+              Container(
+                padding: const EdgeInsets.all(2.5),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [emerald, accent],
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: emerald.withValues(alpha: isDark ? 0.35 : 0.22),
+                      blurRadius: 10,
+                    ),
+                  ],
+                ),
+                child: ClipOval(
+                  child: Image.asset(
+                    'assets/images/creator_avatar.jpg',
+                    width: 58,
+                    height: 58,
+                    fit: BoxFit.cover,
+                    errorBuilder: (context, _, _) => Container(
+                      width: 58,
+                      height: 58,
+                      color: isDark
+                          ? const Color(0xFF10241D)
+                          : const Color(0xFFF0FAF6),
+                      alignment: Alignment.center,
+                      child: Text(
+                        'KM',
+                        style: AppTextStyles.headline(brightness).copyWith(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                          color: emerald,
+                          letterSpacing: 0.4,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-                const SizedBox(height: 3),
-                Text(
-                  'Md. Khaled Masud',
-                  style: AppTextStyles.headline(brightness).copyWith(
-                    fontSize: 16,
-                  ),
+              ),
+              const SizedBox(width: 15),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'ABOUT CREATOR',
+                      style: AppTextStyles.categoryTag(brightness).copyWith(
+                        color: emerald,
+                        letterSpacing: 0.75,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Md. Khaled Masud',
+                      style: AppTextStyles.title2(brightness).copyWith(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.3,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Assistant Director',
+                      style: AppTextStyles.subheadline(brightness).copyWith(
+                        color: AppColors.textSecondary(brightness),
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4.5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: emerald.withValues(alpha: isDark ? 0.24 : 0.12),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: emerald.withValues(alpha: isDark ? 0.40 : 0.24),
+                          width: 0.8,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            CupertinoIcons.building_2_fill,
+                            size: 11.5,
+                            color: emerald,
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
+                            'Bangladesh Bank',
+                            style: AppTextStyles.caption(brightness).copyWith(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: emerald,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  'Assistant Director · Bangladesh Bank',
-                  style: AppTextStyles.subheadline(brightness).copyWith(
-                    color: AppColors.textSecondary(brightness),
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ],
       ),

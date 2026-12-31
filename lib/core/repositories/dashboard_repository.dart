@@ -26,9 +26,12 @@ class DashboardRepository {
 
       if (rows.isEmpty) return MockDashboardData.metrics;
 
-      return rows
+      final mapped = rows
           .map((row) => _mapMetricRow(Map<String, dynamic>.from(row)))
+          .where((m) => m.id != 'tbill_91d_yield')
           .toList(growable: false);
+      if (mapped.isEmpty) return MockDashboardData.metrics;
+      return mapped;
     } catch (_) {
       return MockDashboardData.metrics;
     }
@@ -38,11 +41,13 @@ class DashboardRepository {
     final key = row['metric_key'] as String? ?? '';
     final mockTemplate = _findMockByKey(key);
 
-    final category = switch (row['category'] as String?) {
-      'forex_external' => DashboardSection.forexExternal,
-      'sector_macro' => DashboardSection.sectorHealth,
-      _ => DashboardSection.monetaryRates,
-    };
+    final category = key == 'inflation_p2p'
+        ? DashboardSection.monetaryRates
+        : switch (row['category'] as String?) {
+            'forex_external' => DashboardSection.forexExternal,
+            'sector_macro' => DashboardSection.sectorHealth,
+            _ => DashboardSection.monetaryRates,
+          };
 
     final direction = switch (row['delta_direction'] as String?) {
       'up' => DeltaDirection.up,
@@ -76,6 +81,13 @@ class DashboardRepository {
         ? sixMonthHistory.map((p) => p.value).toList(growable: false)
         : (mockTemplate?.sparklinePoints ?? const []);
 
+    final rawDelta = row['delta_display'] as String? ?? '0.00%';
+    final deltaDisplay = (key == 'inflation_p2p' &&
+            !rawDelta.toLowerCase().contains('yoy') &&
+            !rawDelta.toLowerCase().contains('mom'))
+        ? '$rawDelta YoY'
+        : rawDelta;
+
     return DashboardMetric(
       id: key.isNotEmpty ? key : (row['id'] as String? ?? ''),
       section: category,
@@ -83,7 +95,7 @@ class DashboardRepository {
       shortTitle: mockTemplate?.shortTitle ?? (row['title'] as String? ?? ''),
       categoryTag: mockTemplate?.categoryTag ?? category.title.toUpperCase(),
       value: row['display_value'] as String? ?? mockTemplate?.value ?? '—',
-      deltaText: row['delta_display'] as String? ?? '0.00%',
+      deltaText: deltaDisplay,
       deltaDirection: direction,
       deltaSentiment: mockTemplate?.deltaSentiment ??
           (direction == DeltaDirection.up

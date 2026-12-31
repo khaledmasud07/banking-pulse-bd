@@ -80,6 +80,56 @@ CREATE TABLE public.dashboard_metric_history (
   UNIQUE (metric_id, recorded_date)
 );
 
+-- 5B. MONETARY POLICY STATEMENTS (BB MPS Cycles)
+CREATE TABLE public.monetary_policy_statements (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  cycle_key TEXT NOT NULL UNIQUE,
+  label TEXT NOT NULL,
+  period_months TEXT NOT NULL,
+  published_date TEXT NOT NULL,
+  fiscal_year TEXT,
+  stance TEXT,
+  is_latest BOOLEAN NOT NULL DEFAULT false,
+  pdf_url TEXT,
+  repo_rate NUMERIC(6, 2) NOT NULL,
+  sdf_rate NUMERIC(6, 2) NOT NULL,
+  slf_rate NUMERIC(6, 2) NOT NULL,
+  crr_rate NUMERIC(6, 2) NOT NULL,
+  slr_rate NUMERIC(6, 2) NOT NULL,
+  bank_rate NUMERIC(6, 2) NOT NULL,
+  call_money_rate NUMERIC(6, 2) NOT NULL,
+  targets_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+  directives_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+  citizen_impact_bn TEXT,
+  economist_note_en TEXT,
+  display_order INTEGER NOT NULL DEFAULT 0,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- 5C. FISCAL POLICY BUDGETS (MoF National Budget Cycles)
+CREATE TABLE public.fiscal_policy_budgets (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  fy_key TEXT NOT NULL UNIQUE,
+  label TEXT NOT NULL,
+  period_months TEXT NOT NULL,
+  is_latest BOOLEAN NOT NULL DEFAULT false,
+  pdf_url TEXT,
+  total_budget_crore NUMERIC(12, 2) NOT NULL,
+  revenue_target_crore NUMERIC(12, 2) NOT NULL,
+  nbr_revenue_crore NUMERIC(12, 2) NOT NULL,
+  non_tax_revenue_crore NUMERIC(12, 2) NOT NULL,
+  deficit_crore NUMERIC(12, 2) NOT NULL,
+  deficit_gdp_pct NUMERIC(5, 2) NOT NULL,
+  bank_borrowing_crore NUMERIC(12, 2) NOT NULL,
+  non_bank_borrowing_crore NUMERIC(12, 2) NOT NULL,
+  foreign_borrowing_crore NUMERIC(12, 2) NOT NULL,
+  highlights_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+  citizen_impact_bn TEXT,
+  economist_note_en TEXT,
+  display_order INTEGER NOT NULL DEFAULT 0,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 -- 6. IN-APP BANKING NEWS READER
 CREATE TABLE public.news_articles (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

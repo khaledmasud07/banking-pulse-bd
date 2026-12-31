@@ -1,9 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Output languages supported by the Gemini AI Summary bottom sheet.
+/// Output languages supported by the Gemini AI Summary bottom sheet (`বাংলা | English`).
 enum AiSummaryLanguage {
-  english(code: 'en', label: 'English'),
-  bangla(code: 'bn', label: 'বাংলা');
+  bangla(code: 'bn', label: 'বাংলা'),
+  english(code: 'en', label: 'English');
 
   const AiSummaryLanguage({required this.code, required this.label});
 

@@ -41,9 +41,9 @@ const _tabItems = <_TabItemSpec>[
     activeIcon: CupertinoIcons.news_solid,
   ),
   _TabItemSpec(
-    tab: AppTab.saved,
-    icon: CupertinoIcons.bookmark,
-    activeIcon: CupertinoIcons.bookmark_fill,
+    tab: AppTab.more,
+    icon: CupertinoIcons.square_grid_2x2,
+    activeIcon: CupertinoIcons.square_grid_2x2_fill,
   ),
 ];
 

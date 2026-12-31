@@ -48,7 +48,7 @@ class _AiSummaryDraggableSheet extends ConsumerStatefulWidget {
 
 class _AiSummaryDraggableSheetState
     extends ConsumerState<_AiSummaryDraggableSheet> {
-  AiSummaryLanguage _language = AiSummaryLanguage.english;
+  AiSummaryLanguage _language = AiSummaryLanguage.bangla;
   ScrollController? _sheetScrollController;
 
   @override
@@ -105,10 +105,12 @@ class _AiSummaryDraggableSheetState
     final summaryData = entry.value;
 
     return DraggableScrollableSheet(
-      initialChildSize: 0.72,
-      minChildSize: 0.46,
+      initialChildSize: 0.65,
+      minChildSize: 0.45,
       maxChildSize: 0.94,
       expand: false,
+      snap: true,
+      snapSizes: const [0.65, 0.94],
       builder: (context, scrollController) {
         _sheetScrollController = scrollController;
         return ClipRRect(
@@ -128,135 +130,173 @@ class _AiSummaryDraggableSheetState
               ),
               child: Column(
                 children: [
-                  // Grabber Handle
-                  const SizedBox(height: 10),
-                  Container(
-                    width: 40,
-                    height: 5,
-                    decoration: BoxDecoration(
-                      color: AppColors.textTertiary(brightness)
-                          .withValues(alpha: 0.45),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                  ),
-
-                  // Header
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 12, 14, 10),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 34,
-                          height: 34,
-                          decoration: BoxDecoration(
-                            color: emerald.withValues(alpha: 0.16),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Icon(
-                            CupertinoIcons.sparkles,
-                            size: 18,
-                            color: emerald,
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
+                  // Prominent Draggable Grabber + Header inside a scrollable sliver
+                  // so dragging the top handle expands smoothly up to 94%.
+                  Expanded(
+                    child: CustomScrollView(
+                      controller: scrollController,
+                      physics: const BouncingScrollPhysics(
+                        parent: AlwaysScrollableScrollPhysics(),
+                      ),
+                      slivers: [
+                        SliverToBoxAdapter(
                           child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                'AI Summary',
-                                style: AppTextStyles.title2(brightness),
+                              const SizedBox(height: 10),
+                              Center(
+                                child: Container(
+                                  width: 48,
+                                  height: 5.5,
+                                  decoration: BoxDecoration(
+                                    color: AppColors.textTertiary(brightness)
+                                        .withValues(alpha: 0.55),
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                ),
                               ),
-                              Text(
-                                widget.circular.circularNumber,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: AppTextStyles.caption(brightness),
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  20,
+                                  12,
+                                  14,
+                                  10,
+                                ),
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      width: 34,
+                                      height: 34,
+                                      decoration: BoxDecoration(
+                                        color: emerald.withValues(alpha: 0.16),
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                      child: Icon(
+                                        CupertinoIcons.sparkles,
+                                        size: 18,
+                                        color: emerald,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            'AI Summary',
+                                            style:
+                                                AppTextStyles.title2(brightness),
+                                          ),
+                                          Text(
+                                            widget.circular.circularNumber,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: AppTextStyles.caption(
+                                              brightness,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    IconButton(
+                                      tooltip: 'Regenerate',
+                                      onPressed: () {
+                                        AppHaptics.light();
+                                        _ensureLoaded(
+                                          _language,
+                                          forceRefresh: true,
+                                        );
+                                      },
+                                      icon: Icon(
+                                        CupertinoIcons.refresh,
+                                        size: 18,
+                                        color:
+                                            AppColors.textSecondary(brightness),
+                                      ),
+                                    ),
+                                    IconButton(
+                                      onPressed: () {
+                                        AppHaptics.light();
+                                        Navigator.of(context).pop();
+                                      },
+                                      style: IconButton.styleFrom(
+                                        backgroundColor:
+                                            AppColors.neutralFill(brightness),
+                                        minimumSize: const Size(32, 32),
+                                        padding: const EdgeInsets.all(6),
+                                      ),
+                                      icon: Icon(
+                                        CupertinoIcons.xmark,
+                                        size: 15,
+                                        color:
+                                            AppColors.textSecondary(brightness),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
+                              Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 20),
+                                child: SizedBox(
+                                  width: double.infinity,
+                                  child: CupertinoSlidingSegmentedControl<
+                                      AiSummaryLanguage>(
+                                    groupValue: _language,
+                                    thumbColor: isDark
+                                        ? const Color(0xFF3A3A3C)
+                                        : Colors.white,
+                                    backgroundColor:
+                                        AppColors.neutralFill(brightness),
+                                    onValueChanged: (lang) {
+                                      if (lang == null) return;
+                                      AppHaptics.light();
+                                      setState(() => _language = lang);
+                                      if (_sheetScrollController?.hasClients ==
+                                          true) {
+                                        _sheetScrollController!.jumpTo(0);
+                                      }
+                                      _ensureLoaded(lang);
+                                    },
+                                    children: {
+                                      for (final lang
+                                          in AiSummaryLanguage.values)
+                                        lang: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: 8,
+                                          ),
+                                          child: Text(
+                                            lang.label,
+                                            style: AppTextStyles.subheadline(
+                                                    brightness)
+                                                .copyWith(
+                                              fontWeight: FontWeight.w600,
+                                              color: AppColors.textPrimary(
+                                                brightness,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                    },
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 12),
                             ],
                           ),
                         ),
-                        IconButton(
-                          tooltip: 'Regenerate',
-                          onPressed: () {
-                            AppHaptics.light();
-                            _ensureLoaded(_language, forceRefresh: true);
-                          },
-                          icon: Icon(
-                            CupertinoIcons.refresh,
-                            size: 18,
-                            color: AppColors.textSecondary(brightness),
-                          ),
-                        ),
-                        IconButton(
-                          onPressed: () {
-                            AppHaptics.light();
-                            Navigator.of(context).pop();
-                          },
-                          style: IconButton.styleFrom(
-                            backgroundColor: AppColors.neutralFill(brightness),
-                            minimumSize: const Size(32, 32),
-                            padding: const EdgeInsets.all(6),
-                          ),
-                          icon: Icon(
-                            CupertinoIcons.xmark,
-                            size: 15,
-                            color: AppColors.textSecondary(brightness),
-                          ),
+                        SliverToBoxAdapter(
+                          child: entry.isLoading || summaryData == null
+                              ? _ShimmerSkeleton(controller: null)
+                              : _SummaryContent(
+                                  controller: null,
+                                  summary: summaryData,
+                                  emerald: emerald,
+                                  accent: accent,
+                                ),
                         ),
                       ],
                     ),
-                  ),
-
-                  // Language Toggle (English | বাংলা)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    child: SizedBox(
-                      width: double.infinity,
-                      child: CupertinoSlidingSegmentedControl<AiSummaryLanguage>(
-                        groupValue: _language,
-                        thumbColor:
-                            isDark ? const Color(0xFF3A3A3C) : Colors.white,
-                        backgroundColor: AppColors.neutralFill(brightness),
-                        onValueChanged: (lang) {
-                          if (lang == null) return;
-                          AppHaptics.light();
-                          setState(() => _language = lang);
-                          if (_sheetScrollController?.hasClients == true) {
-                            _sheetScrollController!.jumpTo(0);
-                          }
-                          _ensureLoaded(lang);
-                        },
-                        children: {
-                          for (final lang in AiSummaryLanguage.values)
-                            lang: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 8),
-                              child: Text(
-                                lang.label,
-                                style: AppTextStyles.subheadline(brightness)
-                                    .copyWith(
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.textPrimary(brightness),
-                                ),
-                              ),
-                            ),
-                        },
-                      ),
-                    ),
-                  ),
-
-                  const SizedBox(height: 12),
-
-                  // Scrollable Summary Body
-                  Expanded(
-                    child: entry.isLoading || summaryData == null
-                        ? _ShimmerSkeleton(controller: scrollController)
-                        : _SummaryContent(
-                            controller: scrollController,
-                            summary: summaryData,
-                            emerald: emerald,
-                            accent: accent,
-                          ),
                   ),
 
                   // Bottom Copy & Share action bar
@@ -353,13 +393,13 @@ class _AiSummaryDraggableSheetState
 
 class _SummaryContent extends StatelessWidget {
   const _SummaryContent({
-    required this.controller,
+    this.controller,
     required this.summary,
     required this.emerald,
     required this.accent,
   });
 
-  final ScrollController controller;
+  final ScrollController? controller;
   final AiSummaryModel summary;
   final Color emerald;
   final Color accent;
@@ -372,7 +412,10 @@ class _SummaryContent extends StatelessWidget {
 
     return ListView(
       controller: controller,
-      physics: const BouncingScrollPhysics(),
+      shrinkWrap: controller == null,
+      physics: controller == null
+          ? const NeverScrollableScrollPhysics()
+          : const BouncingScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(20, 6, 20, 20),
       children: [
         // Source badge
@@ -711,9 +754,9 @@ class _SummaryContent extends StatelessWidget {
 
 /// Lightweight custom shimmer loader matching iOS sheet aesthetics.
 class _ShimmerSkeleton extends StatefulWidget {
-  const _ShimmerSkeleton({required this.controller});
+  const _ShimmerSkeleton({this.controller});
 
-  final ScrollController controller;
+  final ScrollController? controller;
 
   @override
   State<_ShimmerSkeleton> createState() => _ShimmerSkeletonState();
@@ -767,7 +810,10 @@ class _ShimmerSkeletonState extends State<_ShimmerSkeleton>
 
         return ListView(
           controller: widget.controller,
-          physics: const BouncingScrollPhysics(),
+          shrinkWrap: widget.controller == null,
+          physics: widget.controller == null
+              ? const NeverScrollableScrollPhysics()
+              : const BouncingScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
           children: [
             bar(width: 110, height: 12),

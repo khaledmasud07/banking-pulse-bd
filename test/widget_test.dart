@@ -4,6 +4,7 @@ import 'package:banking_pulse_bd/core/providers/notification_preferences_provide
 import 'package:banking_pulse_bd/core/repositories/circulars_repository.dart';
 import 'package:banking_pulse_bd/core/repositories/dashboard_repository.dart';
 import 'package:banking_pulse_bd/core/repositories/news_repository.dart';
+import 'package:banking_pulse_bd/core/repositories/policy_repository.dart';
 import 'package:banking_pulse_bd/core/repositories/user_sync_repository.dart';
 import 'package:banking_pulse_bd/core/services/dashboard_ticker_service.dart';
 import 'package:banking_pulse_bd/core/services/offline_cache_service.dart';
@@ -45,6 +46,9 @@ void main() {
     expect(find.text('LIVE BANGLADESH BANK PULSE'), findsOneWidget);
     expect(find.text('Monetary & Rates'), findsOneWidget);
     expect(find.text('Policy Rate (Repo)'), findsOneWidget);
+    expect(find.text('Point-to-Point Inflation'), findsOneWidget);
+    expect(find.text('-0.45% YoY'), findsWidgets);
+    expect(find.text('91-Day T-Bill Yield'), findsNothing);
     expect(find.text('10.00%'), findsWidgets);
     expect(find.text('+0.50%'), findsWidgets);
     expect(find.text('↑'), findsWidgets);
@@ -74,16 +78,29 @@ void main() {
 
     await tester.scrollUntilVisible(
       find.text('Policy Rate (Repo)'),
-      200,
-      scrollable: find.byType(Scrollable).first,
+      180,
+      scrollable: find.byWidgetPredicate(
+        (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+      ).first,
     );
+    await tester.ensureVisible(find.text('Policy Rate (Repo)'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Policy Rate (Repo)'));
     await tester.pumpAndSettle();
 
-    expect(find.text('WHAT THIS MEANS FOR BANKERS'), findsOneWidget);
+    expect(
+      find.text('সাধারণ মানুষের জন্য (Everyday Impact)'),
+      findsOneWidget,
+    );
+    expect(find.text('অর্থনীতিবিদ ও ব্যাংকার বিশ্লেষণ'), findsOneWidget);
     expect(find.text('6M Low'), findsOneWidget);
     expect(find.text('6M High'), findsOneWidget);
+
+    // Toggle insight language to English
+    await tester.tap(find.text('English'));
+    await tester.pumpAndSettle();
+    expect(find.text('Everyday Citizen Impact'), findsOneWidget);
+    expect(find.text('Economist & Banker View'), findsOneWidget);
 
     // Tapping a chart data point pins it cleanly even after finger release
     final chartCenter = tester.getCenter(find.byType(LineChart).last);
@@ -223,31 +240,25 @@ void main() {
     },
   );
 
-  testWidgets('Saved tab displays Bookmarks filter chips without Clear Cache and Deadlines calendar', (
+  testWidgets('More tab opens BookmarksScreen without Deadlines or Clear Cache', (
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(const ProviderScope(child: BankingPulseApp()));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Saved'));
+    await tester.tap(find.text('More'));
     await tester.pumpAndSettle();
 
     expect(find.text('Bookmarks'), findsOneWidget);
-    expect(find.text('Deadlines'), findsOneWidget);
-    expect(find.text('Circulars'), findsWidgets);
-    expect(find.text('BRPD Circular No. 14'), findsOneWidget);
+    expect(find.text('Deadlines'), findsNothing);
     expect(find.text('Clear Cache'), findsNothing);
     expect(find.text('Storage Used'), findsNothing);
 
-    await tester.tap(find.text('Deadlines'));
+    await tester.tap(find.text('Bookmarks'));
     await tester.pumpAndSettle();
 
-    await tester.scrollUntilVisible(
-      find.text('BRPD · BRPD Circular No. 14'),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    expect(find.text('BRPD · BRPD Circular No. 14'), findsOneWidget);
+    expect(find.text('Circulars'), findsWidgets);
+    expect(find.text('BRPD Circular No. 14'), findsOneWidget);
   });
 
   test('Deadline urgency logic and OfflineCircularModel formatting', () async {
@@ -310,6 +321,20 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
       await tester.pumpAndSettle();
 
+      // Bangla is the default active language
+      expect(find.text('সারসংক্ষেপ'), findsOneWidget);
+      expect(find.text('মূল বিষয়সমূহ'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('প্রভাবিত পক্ষ'),
+        200,
+        scrollable: find.byType(Scrollable).last,
+      );
+      expect(find.text('প্রভাবিত পক্ষ'), findsOneWidget);
+
+      await tester.tap(find.text('English'));
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pumpAndSettle();
+
       expect(find.text('EXECUTIVE SUMMARY'), findsOneWidget);
       await tester.scrollUntilVisible(
         find.text('KEY TAKEAWAYS'),
@@ -330,19 +355,6 @@ void main() {
       );
       expect(find.text('WHO IT AFFECTS'), findsOneWidget);
       expect(find.text('Scheduled Banks'), findsOneWidget);
-
-      await tester.tap(find.text('বাংলা'));
-      await tester.pump(const Duration(milliseconds: 500));
-      await tester.pumpAndSettle();
-
-      expect(find.text('সারসংক্ষেপ'), findsOneWidget);
-      expect(find.text('মূল বিষয়সমূহ'), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.text('প্রভাবিত পক্ষ'),
-        200,
-        scrollable: find.byType(Scrollable).last,
-      );
-      expect(find.text('প্রভাবিত পক্ষ'), findsOneWidget);
     },
   );
 
@@ -387,7 +399,9 @@ void main() {
     final articles = await NewsRepository().fetchArticles();
     final sync = UserSyncRepository();
 
-    expect(metrics.length, 9);
+    expect(metrics.length, 8);
+    expect(metrics.any((m) => m.id == 'inflation_p2p'), isTrue);
+    expect(metrics.any((m) => m.id == 'tbill_91d_yield'), isFalse);
     expect(circulars.length, 16);
     expect(articles.length, 7);
     expect(sync.canSync, isFalse);
@@ -587,16 +601,19 @@ void main() {
       await tester.pumpWidget(const ProviderScope(child: BankingPulseApp()));
       await tester.pumpAndSettle();
 
-      // Top AI ticker bar & Market Pulse anti-clutter widgets
+      // Top AI ticker bar & 3-segment 2-line switcher
       expect(find.text('AI PULSE'), findsOneWidget);
-      expect(find.text('Market Pulse'), findsOneWidget);
-      expect(find.text('Policy & Sector'), findsOneWidget);
+      expect(find.text('Market\nPulse'), findsOneWidget);
+      expect(find.text('Monetary\n& Fiscal'), findsOneWidget);
+      expect(find.text('Policy &\nSector'), findsOneWidget);
       expect(find.text('EUR/BDT'), findsOneWidget);
       expect(find.text('GBP/BDT'), findsOneWidget);
-      expect(find.text('Deadlines'), findsOneWidget);
+      expect(find.text('SAR/BDT'), findsOneWidget);
+      expect(find.text('AED/BDT'), findsOneWidget);
+      expect(find.text('Deadlines'), findsNothing);
 
       // Switch to Policy & Sector view
-      await tester.tap(find.text('Policy & Sector'));
+      await tester.tap(find.text('Policy &\nSector'));
       await tester.pumpAndSettle();
 
       expect(find.text('INTEREST RATE CORRIDOR'), findsOneWidget);
@@ -1006,12 +1023,13 @@ void main() {
       expect(find.text('Offline Ready'), findsNothing);
       expect(find.text('Save PDF for Offline'), findsNothing);
       expect(find.text('No fixed deadline'), findsNothing);
+      expect(find.text('সারসংক্ষেপ ও মূল নির্দেশনা'), findsOneWidget);
 
       await tester.tap(find.byIcon(CupertinoIcons.back));
       await tester.pumpAndSettle();
 
-      // Tap Saved tab and scroll to Creator & Feedback cards
-      await tester.tap(find.text('Saved'));
+      // Tap More tab and scroll to Creator & Feedback cards
+      await tester.tap(find.text('More'));
       await tester.pumpAndSettle();
 
       final savedScrollable = find
@@ -1026,9 +1044,11 @@ void main() {
         300,
         scrollable: savedScrollable,
       );
+      expect(find.byType(Image), findsWidgets);
       expect(find.text('ABOUT CREATOR'), findsOneWidget);
       expect(find.text('Md. Khaled Masud'), findsOneWidget);
-      expect(find.text('Assistant Director · Bangladesh Bank'), findsOneWidget);
+      expect(find.text('Assistant Director'), findsOneWidget);
+      expect(find.text('Bangladesh Bank'), findsOneWidget);
 
       await tester.scrollUntilVisible(
         find.text('SUGGESTION / COMPLAINT BOX'),
@@ -1038,6 +1058,130 @@ void main() {
       expect(find.text('Send Feedback'), findsOneWidget);
       expect(find.text('Copy Email'), findsOneWidget);
       expect(find.text('khaled.masud.bb@gmail.com'), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.textContaining('Data Source: bb.org.bd'),
+        300,
+        scrollable: savedScrollable,
+      );
+      expect(find.textContaining('Data Source: bb.org.bd'), findsOneWidget);
+
+      // Scroll back up to test Official Portals, Share, and Bank Holiday Calendar
+      await tester.scrollUntilVisible(
+        find.text('OFFICIAL PORTALS'),
+        -300,
+        scrollable: savedScrollable,
+      );
+      expect(find.text('Bangladesh Bank Website'), findsOneWidget);
+      expect(find.text('CIB Online Portal'), findsOneWidget);
+      expect(find.text('Online Foreign Exchange (FX)'), findsOneWidget);
+      expect(find.text('Daily Rate of Exchange'), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.text('Bank Holiday Calendar'),
+        -300,
+        scrollable: savedScrollable,
+      );
+      expect(find.text('Share App with Colleagues'), findsOneWidget);
+      await tester.tap(find.text('Bank Holiday Calendar'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('NEXT UPCOMING HOLIDAY'), findsOneWidget);
+      expect(find.text('Upcoming'), findsOneWidget);
+      expect(find.text('National'), findsOneWidget);
+      expect(find.text('Religious'), findsOneWidget);
+      expect(find.text('Long Weekend!'), findsWidgets);
+      await tester.tap(find.byIcon(CupertinoIcons.back));
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets(
+    'Monetary & Fiscal tab renders BB MPS and MoF Fiscal Policy sub-views interactively',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const ProviderScope(child: BankingPulseApp()));
+      await tester.pumpAndSettle();
+
+      // Switch to Monetary & Fiscal main tab
+      await tester.tap(find.text('Monetary\n& Fiscal'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('MONETARY POLICY STATEMENT'), findsOneWidget);
+      expect(find.text('Monetary Policy (BB)'), findsOneWidget);
+      expect(find.text('Fiscal Policy (MoF)'), findsOneWidget);
+      expect(find.text('H1 FY27'), findsOneWidget);
+      expect(find.text('CRR'), findsOneWidget);
+      expect(find.text('SLR'), findsOneWidget);
+      expect(find.text('Bank Rate'), findsOneWidget);
+
+      // Open MPS Cycle dropdown and verify prior cycles exist
+      await tester.tap(find.text('H1 FY27'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('H2 FY26'), findsOneWidget);
+      expect(find.textContaining('H1 FY26'), findsOneWidget);
+      await tester.tap(find.textContaining('H2 FY26'));
+      await tester.pumpAndSettle();
+      expect(find.text('H2 FY26'), findsOneWidget);
+
+      // Switch inner sub-toggle to Fiscal Policy (MoF)
+      await tester.tap(find.text('Fiscal Policy (MoF)'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('NATIONAL BUDGET · MINISTRY OF FINANCE'), findsOneWidget);
+      expect(find.text('FY 2026–27'), findsOneWidget);
+      await tester.tap(find.text('FY 2026–27'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('FY 2025–26'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Tapping Policy Rate card opens Dual-Audience Citizen + Banker insight sheet',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const ProviderScope(child: BankingPulseApp()));
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        find.text('Policy Rate (Repo)'),
+        180,
+        scrollable: find.byWidgetPredicate(
+          (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+        ).first,
+      );
+      await tester.ensureVisible(find.text('Policy Rate (Repo)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Policy Rate (Repo)'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('সাধারণ মানুষের জন্য (Everyday Impact)'),
+        findsOneWidget,
+      );
+      expect(find.text('অর্থনীতিবিদ ও ব্যাংকার বিশ্লেষণ'), findsOneWidget);
+
+      // Toggle insight sheet language to English
+      await tester.tap(find.text('English'));
+      await tester.pumpAndSettle();
+      expect(find.text('Everyday Citizen Impact'), findsOneWidget);
+      expect(find.text('Economist & Banker View'), findsOneWidget);
+    },
+  );
+
+  test(
+    'PolicyRepository falls back cleanly to seeded Monetary & Fiscal data offline',
+    () async {
+      final repo = PolicyRepository();
+      final mps = await repo.fetchMonetaryStatements();
+      final budgets = await repo.fetchFiscalBudgets();
+
+      expect(mps.length, 3);
+      expect(mps.first.cycleKey, 'h1_fy27');
+      expect(mps.first.targets.length, 6);
+      expect(mps.first.directives.length, 4);
+
+      expect(budgets.length, 2);
+      expect(budgets.first.fyKey, 'fy_2026_27');
+      expect(budgets.first.highlights.length, 5);
     },
   );
 }

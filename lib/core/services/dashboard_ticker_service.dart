@@ -201,7 +201,6 @@ News: $newsLines
     final reserve = metricVal('forex_reserve_bpm6', '\$20.15B');
     final remittance = metricVal('monthly_remittance', '\$2.40B');
     final inflation = metricVal('inflation_p2p', '9.92%');
-    final tbill = metricVal('tbill_91d_yield', '11.65%');
 
     final latestCircular = circulars.isNotEmpty ? circulars.first : null;
     final topNews = news.isNotEmpty ? news.first : null;
@@ -211,7 +210,7 @@ News: $newsLines
       if (latestCircular != null)
         'NEW ${latestCircular.circularNumber.toUpperCase()} — ${latestCircular.title}',
       'FX RESERVE AT $reserve (BPM6) — Remittance inflow surges to $remittance',
-      'USD/BDT STEADY AT $usdBdt — 91D T-Bill cut-off yield firms to $tbill',
+      'USD/BDT STEADY AT $usdBdt — Headline CPI inflation eases to $inflation (P2P)',
       'INFLATION COOLS TO $inflation — ALCO desks reprice floating corporate spreads',
       'BRPD CIRCULAR NO. 14 — Quarterly CL provisioning certification due 31 Dec',
       if (topNews != null) 'MARKET BRIEF — ${topNews.headline}',

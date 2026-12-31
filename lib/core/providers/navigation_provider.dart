@@ -6,7 +6,7 @@ enum AppTab {
   circulars(label: 'Circulars'),
   search(label: 'Search'),
   news(label: 'News'),
-  saved(label: 'Saved');
+  more(label: 'More');
 
   const AppTab({required this.label});
 

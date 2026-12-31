@@ -106,7 +106,7 @@ class CircularDeadlinePulsePill extends ConsumerWidget {
             InkWell(
               onTap: () => ref
                   .read(navigationIndexProvider.notifier)
-                  .selectTab(AppTab.saved),
+                  .selectTab(AppTab.more),
               borderRadius: BorderRadius.circular(8),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),

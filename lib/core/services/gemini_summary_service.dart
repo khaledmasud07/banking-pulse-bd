@@ -27,6 +27,55 @@ class GeminiSummaryService {
 
   static bool get hasApiKey => _apiKey.trim().isNotEmpty;
 
+  /// Synchronous localized Bangla summary built cleanly from circular metadata
+  /// when a cached Gemini response is not yet stored locally or in Supabase.
+  static AiSummaryModel buildQuickBanglaSummary(CircularModel circular) {
+    final deptBn = switch (circular.department) {
+      BbDepartment.brpd => 'ব্যাংকিং প্রবিধি ও নীতি বিভাগ (BRPD)',
+      BbDepartment.feid => 'বৈদেশিক মুদ্রা বিনিয়োগ বিভাগ (FEID)',
+      BbDepartment.dos => 'অফ-সাইট সুপারভিশন বিভাগ (DOS)',
+      BbDepartment.dfim => 'আর্থিক প্রতিষ্ঠান ও বাজার বিভাগ (DFIM)',
+      BbDepartment.psd => 'পেমেন্ট সিস্টেমস বিভাগ (PSD)',
+      BbDepartment.smespd => 'এসএমই ও স্পেশাল প্রোগ্রামস বিভাগ (SMESPD)',
+      BbDepartment.acd => 'কৃষি ঋণ বিভাগ (ACD)',
+    };
+
+    final deadlineClause = circular.hasDeadline
+        ? ' নির্ধারিত কমপ্লায়েন্স সময়সীমা ${circular.formattedDeadline!}।'
+        : '';
+    final statusClause = switch (circular.status) {
+      CircularStatus.superseded =>
+        'উল্লেখ্য, এই সার্কুলারটি পরবর্তী নির্দেশনা দ্বারা প্রতিস্থাপিত (Superseded) হয়েছে।',
+      CircularStatus.amended =>
+        'এটি পূর্ববর্তী নির্দেশনার আংশিক সংশোধনী/পরিমার্জন হিসেবে প্রযোজ্য।',
+      CircularStatus.supersedesPrevious =>
+        'এই সার্কুলারটি পূর্ববর্তী সংশ্লিষ্ট নির্দেশনা রহিত করে কার্যকর করা হয়েছে।',
+      CircularStatus.active =>
+        'তফসিলি ব্যাংক ও সংশ্লিষ্ট শাখাগুলোকে অবিলম্বে এই নির্দেশনা অনুসরণ করতে বলা হয়েছে।',
+    };
+
+    final exec =
+        'বাংলাদেশ ব্যাংকের $deptBn কর্তৃক জারিকৃত ${circular.circularNumber} সার্কুলারে “${circular.title}” সংক্রান্ত নির্দেশনা প্রদান করা হয়েছে (${circular.formattedIssueDate})। $statusClause$deadlineClause';
+
+    final bullets = <String>[
+      'প্রযোজ্য বিভাগ: $deptBn (${circular.department.code}) ও তফসিলি ব্যাংকসমূহের সংশ্লিষ্ট ডেস্ক।',
+      'কার্যকর তারিখ: ${circular.formattedEffectiveDate}${circular.hasDeadline ? ' · শেষ সময়: ${circular.formattedDeadline!}' : ''}।',
+      'বিস্তারিত শর্ত ও সংযুক্তি দেখতে উপরের Open PDF বা AI Summary বাটনে ট্যাপ করুন।',
+    ];
+
+    return AiSummaryModel(
+      circularId: circular.id,
+      language: AiSummaryLanguage.bangla,
+      executiveSummary: exec,
+      keyTakeaways: bullets,
+      affectedParties: [circular.department.code, 'তফসিলি ব্যাংক'],
+      actionRequired: bullets.last,
+      actionItems: bullets.take(2).toList(growable: false),
+      generatedAt: DateTime.now(),
+      isLiveGenerated: false,
+    );
+  }
+
   String _cacheKey(String circularId, AiSummaryLanguage language) =>
       'ai_summary_v2_${circularId}_${language.code}';
 

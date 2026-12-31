@@ -1,16 +1,20 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/providers/bookmarks_provider.dart';
+import '../../../core/services/gemini_summary_service.dart';
 import '../../../core/services/supabase_config.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/utils/haptics.dart';
 import '../../../core/widgets/bouncing_tap.dart';
 import '../../../core/widgets/ios_toast.dart';
+import '../../ai_summary/models/ai_summary_model.dart';
 import '../../ai_summary/presentation/ai_summary_sheet.dart';
+import '../../ai_summary/providers/ai_summary_provider.dart';
 import '../../pdf_viewer/presentation/pdf_viewer_screen.dart';
 import '../../saved/providers/offline_cache_provider.dart';
 import '../data/mock_circulars_data.dart';
@@ -57,9 +61,13 @@ class _CircularDetailScreenState extends ConsumerState<CircularDetailScreen> {
   @override
   void initState() {
     super.initState();
-    // Silently warm offline PDF cache in background when online without UI clutter.
+    // Silently warm offline PDF cache and cached Bangla summary in background.
     Future.microtask(() {
       if (!mounted || !SupabaseConfig.isConfigured) return;
+      ref.read(aiSummaryCacheProvider.notifier).load(
+            circular: widget.circular,
+            language: AiSummaryLanguage.bangla,
+          );
       final url = widget.circular.pdfUrl;
       if (url == null || !url.contains('bb.org.bd')) return;
       final cache = ref.read(offlineCacheProvider);
@@ -129,6 +137,17 @@ class _CircularDetailScreenState extends ConsumerState<CircularDetailScreen> {
         circular.effectiveDate.year != circular.issueDate.year ||
             circular.effectiveDate.month != circular.issueDate.month ||
             circular.effectiveDate.day != circular.issueDate.day;
+
+    final banglaSummary = ref.watch(
+          aiSummaryCacheProvider
+              .select((m) => m['${circular.id}_bn']?.value),
+        ) ??
+        GeminiSummaryService.buildQuickBanglaSummary(circular);
+    final summaryText = banglaSummary.executiveSummary.isNotEmpty
+        ? banglaSummary.executiveSummary
+        : GeminiSummaryService.buildQuickBanglaSummary(circular)
+            .executiveSummary;
+    final banglaPoints = banglaSummary.keyTakeaways.take(3).toList(growable: false);
 
     return Scaffold(
       backgroundColor: AppColors.background(brightness),
@@ -526,7 +545,7 @@ class _CircularDetailScreenState extends ConsumerState<CircularDetailScreen> {
 
           const SizedBox(height: 14),
 
-          // Polished Summary & Key Directives Card
+          // Polished Bangla-First Summary & Key Directives Card
           Container(
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
@@ -540,27 +559,47 @@ class _CircularDetailScreenState extends ConsumerState<CircularDetailScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'SUMMARY & KEY DIRECTIVES',
-                  style: AppTextStyles.categoryTag(brightness).copyWith(
-                    color: accent,
-                  ),
+                Row(
+                  children: [
+                    Text(
+                      'সারসংক্ষেপ ও মূল নির্দেশনা',
+                      style: GoogleFonts.notoSansBengali(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.1,
+                        color: emerald,
+                      ),
+                    ),
+                    const Spacer(),
+                    Text(
+                      'বাংলা',
+                      style: GoogleFonts.notoSansBengali(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textTertiary(brightness),
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  circular.summary,
-                  style: AppTextStyles.body(brightness).copyWith(height: 1.54),
+                  summaryText,
+                  style: GoogleFonts.notoSansBengali(
+                    fontSize: 14.5,
+                    height: 1.62,
+                    color: AppColors.textPrimary(brightness),
+                  ),
                 ),
-                if (circular.keyHighlights.isNotEmpty) ...[
+                if (banglaPoints.isNotEmpty) ...[
                   const SizedBox(height: 14),
-                  for (final point in circular.keyHighlights)
+                  for (final point in banglaPoints)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 9),
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Padding(
-                            padding: const EdgeInsets.only(top: 7),
+                            padding: const EdgeInsets.only(top: 8),
                             child: Container(
                               width: 6,
                               height: 6,
@@ -574,9 +613,10 @@ class _CircularDetailScreenState extends ConsumerState<CircularDetailScreen> {
                           Expanded(
                             child: Text(
                               point,
-                              style: AppTextStyles.callout(brightness).copyWith(
+                              style: GoogleFonts.notoSansBengali(
+                                fontSize: 13.5,
                                 color: AppColors.textPrimary(brightness),
-                                height: 1.44,
+                                height: 1.54,
                               ),
                             ),
                           ),

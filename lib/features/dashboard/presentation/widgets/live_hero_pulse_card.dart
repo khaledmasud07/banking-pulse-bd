@@ -37,15 +37,15 @@ class LiveHeroPulseCard extends StatelessWidget {
     final reserve = _find('forex_reserve_bpm6');
 
     return GlassContainer(
-      borderRadius: BorderRadius.circular(26),
-      blurSigma: 28,
-      padding: const EdgeInsets.all(20),
+      borderRadius: BorderRadius.circular(22),
+      blurSigma: 24,
+      padding: const EdgeInsets.fromLTRB(15, 13, 15, 13),
       backgroundColor: isDark
           ? const Color(0xE00C1821)
           : const Color(0xF5FFFFFF),
       borderColor: isDark
-          ? Colors.white.withValues(alpha: 0.13)
-          : Colors.black.withValues(alpha: 0.06),
+          ? Colors.white.withValues(alpha: 0.11)
+          : Colors.black.withValues(alpha: 0.05),
       shadows: [
         BoxShadow(
           color: (isDark ? emerald : Colors.black)
@@ -118,7 +118,7 @@ class LiveHeroPulseCard extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 10),
               Row(
                 children: [
                   if (repo != null)
@@ -154,12 +154,14 @@ class LiveHeroPulseCard extends StatelessWidget {
                   ],
                 ],
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 8),
               Text(
                 MockDashboardData.macroStatusSummary,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
                 style: AppTextStyles.caption(brightness).copyWith(
-                  fontSize: 11.5,
-                  height: 1.38,
+                  fontSize: 11,
+                  height: 1.3,
                   color: AppColors.textSecondary(brightness),
                 ),
               ),
@@ -197,7 +199,7 @@ class _HeroMetricTile extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(14),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -206,11 +208,11 @@ class _HeroMetricTile extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: AppTextStyles.caption(brightness).copyWith(
-                fontSize: 10.5,
+                fontSize: 10,
                 fontWeight: FontWeight.w600,
               ),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 2),
             TweenAnimationBuilder<double>(
               tween: Tween<double>(begin: numericEnd * 0.92, end: numericEnd),
               duration: const Duration(milliseconds: 650),
@@ -222,17 +224,18 @@ class _HeroMetricTile extends StatelessWidget {
                   child: Text(
                     metric.formatNumeric(val),
                     style: AppTextStyles.metricHero(brightness).copyWith(
-                      fontSize: 20,
+                      fontSize: 18,
+                      letterSpacing: -0.4,
                     ),
                   ),
                 );
               },
             ),
-            const SizedBox(height: 3),
+            const SizedBox(height: 2),
             Text(
               metric.deltaText,
               style: AppTextStyles.caption(brightness).copyWith(
-                fontSize: 10.5,
+                fontSize: 10,
                 fontWeight: FontWeight.w700,
                 color: accentColor,
                 fontFeatures: const [FontFeature.tabularFigures()],

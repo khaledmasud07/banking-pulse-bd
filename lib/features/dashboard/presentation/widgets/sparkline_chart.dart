@@ -61,9 +61,9 @@ class SparklineChart extends StatelessWidget {
                   show: true,
                   checkToShowDot: (spot, _) => spot.x == spots.last.x,
                   getDotPainter: (_, _, _, _) => FlDotCirclePainter(
-                    radius: 3.0,
+                    radius: 2.3,
                     color: lineColor,
-                    strokeWidth: 1.5,
+                    strokeWidth: 1.2,
                     strokeColor: lineColor.withValues(alpha: 0.28),
                   ),
                 ),
@@ -73,8 +73,8 @@ class SparklineChart extends StatelessWidget {
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                     colors: [
-                      lineColor.withValues(alpha: 0.30),
-                      lineColor.withValues(alpha: 0.08),
+                      lineColor.withValues(alpha: 0.22),
+                      lineColor.withValues(alpha: 0.05),
                       lineColor.withValues(alpha: 0.0),
                     ],
                   ),

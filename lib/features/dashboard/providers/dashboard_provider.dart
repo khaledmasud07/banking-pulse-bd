@@ -5,13 +5,27 @@ import '../../../core/services/dashboard_ticker_service.dart';
 import '../../circulars/providers/circulars_provider.dart';
 import '../../news/providers/news_provider.dart';
 import '../data/mock_dashboard_data.dart';
+import '../data/mock_policy_data.dart';
 import '../models/dashboard_metric.dart';
+import '../models/policy_models.dart';
 
+/// 3 equal-width 2-line primary Dashboard views (Option 1).
 enum DashboardSegment {
-  marketPulse('Market Pulse'),
-  policySector('Policy & Sector');
+  marketPulse('Market\nPulse'),
+  monetaryFiscal('Monetary\n& Fiscal'),
+  policySector('Policy &\nSector');
 
   const DashboardSegment(this.label);
+
+  final String label;
+}
+
+/// Inner pill switcher inside Monetary & Fiscal view.
+enum MonetaryFiscalSubTab {
+  monetary('Monetary Policy (BB)'),
+  fiscal('Fiscal Policy (MoF)');
+
+  const MonetaryFiscalSubTab(this.label);
 
   final String label;
 }
@@ -26,6 +40,97 @@ class DashboardSegmentNotifier extends Notifier<DashboardSegment> {
 final dashboardSegmentProvider =
     NotifierProvider<DashboardSegmentNotifier, DashboardSegment>(
   DashboardSegmentNotifier.new,
+);
+
+class MonetaryFiscalSubTabNotifier extends Notifier<MonetaryFiscalSubTab> {
+  @override
+  MonetaryFiscalSubTab build() => MonetaryFiscalSubTab.monetary;
+
+  void select(MonetaryFiscalSubTab tab) => state = tab;
+}
+
+final monetaryFiscalSubTabProvider =
+    NotifierProvider<MonetaryFiscalSubTabNotifier, MonetaryFiscalSubTab>(
+  MonetaryFiscalSubTabNotifier.new,
+);
+
+/// Global language toggle for Monetary & Fiscal policy insights (default Bangla).
+class PolicyLanguageNotifier extends Notifier<PolicyLanguage> {
+  @override
+  PolicyLanguage build() => PolicyLanguage.bangla;
+
+  void select(PolicyLanguage lang) => state = lang;
+}
+
+final policyLanguageProvider =
+    NotifierProvider<PolicyLanguageNotifier, PolicyLanguage>(
+  PolicyLanguageNotifier.new,
+);
+
+class SelectedMpsCycleNotifier extends Notifier<String> {
+  @override
+  String build() => MockPolicyData.monetaryStatements.first.cycleKey;
+
+  void select(String key) => state = key;
+}
+
+final selectedMpsCycleKeyProvider =
+    NotifierProvider<SelectedMpsCycleNotifier, String>(
+  SelectedMpsCycleNotifier.new,
+);
+
+class SelectedFiscalYearNotifier extends Notifier<String> {
+  @override
+  String build() => MockPolicyData.fiscalBudgets.first.fyKey;
+
+  void select(String key) => state = key;
+}
+
+final selectedFiscalYearKeyProvider =
+    NotifierProvider<SelectedFiscalYearNotifier, String>(
+  SelectedFiscalYearNotifier.new,
+);
+
+class MonetaryPoliciesNotifier extends Notifier<List<MonetaryPolicyStatement>> {
+  @override
+  List<MonetaryPolicyStatement> build() {
+    Future.microtask(refresh);
+    return MockPolicyData.monetaryStatements;
+  }
+
+  Future<void> refresh() async {
+    final repo = ref.read(policyRepositoryProvider);
+    final items = await repo.fetchMonetaryStatements();
+    if (items.isNotEmpty) {
+      state = items;
+    }
+  }
+}
+
+final monetaryPoliciesProvider =
+    NotifierProvider<MonetaryPoliciesNotifier, List<MonetaryPolicyStatement>>(
+  MonetaryPoliciesNotifier.new,
+);
+
+class FiscalBudgetsNotifier extends Notifier<List<FiscalPolicyBudget>> {
+  @override
+  List<FiscalPolicyBudget> build() {
+    Future.microtask(refresh);
+    return MockPolicyData.fiscalBudgets;
+  }
+
+  Future<void> refresh() async {
+    final repo = ref.read(policyRepositoryProvider);
+    final items = await repo.fetchFiscalBudgets();
+    if (items.isNotEmpty) {
+      state = items;
+    }
+  }
+}
+
+final fiscalBudgetsProvider =
+    NotifierProvider<FiscalBudgetsNotifier, List<FiscalPolicyBudget>>(
+  FiscalBudgetsNotifier.new,
 );
 
 /// Holds live Supabase dashboard metrics when configured, starting immediately

@@ -14,17 +14,19 @@ import '../models/dashboard_metric.dart';
 import '../providers/dashboard_provider.dart';
 import 'widgets/ai_ticker_bar.dart';
 import 'widgets/bento_metric_card.dart';
-import 'widgets/circular_deadline_pulse_pill.dart';
+import 'widgets/fiscal_policy_view.dart';
 import 'widgets/forex_cross_rates_strip.dart';
 import 'widgets/interest_rate_corridor_card.dart';
 import 'widgets/live_hero_pulse_card.dart';
 import 'widgets/market_pulse_strip.dart';
 import 'widgets/metric_detail_sheet.dart';
+import 'widgets/monetary_policy_view.dart';
 import 'widgets/mps_target_actual_card.dart';
 import 'widgets/sector_liquidity_card.dart';
 
 /// Main Banking Pulse Dashboard with top AI TV Ticker Bar, Live Hero Pulse Card,
-/// anti-clutter `Market Pulse | Policy & Sector` segmented view, and pull-to-refresh.
+/// 3-segment `Market Pulse | Monetary & Fiscal | Policy & Sector` switcher,
+/// and pull-to-refresh.
 class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key});
 
@@ -39,12 +41,16 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
 
   Future<void> _handleRefresh(BuildContext context) async {
     AppHaptics.light();
-    await ref.read(dashboardMetricsProvider.notifier).refresh();
-    await ref.read(dashboardTickerProvider.notifier).refresh(forceRefresh: true);
+    await Future.wait([
+      ref.read(dashboardMetricsProvider.notifier).refresh(),
+      ref.read(dashboardTickerProvider.notifier).refresh(forceRefresh: true),
+      ref.read(monetaryPoliciesProvider.notifier).refresh(),
+      ref.read(fiscalBudgetsProvider.notifier).refresh(),
+    ]);
     if (!context.mounted) return;
     showIosToast(
       context,
-      message: 'Market pulse & AI ticker updated',
+      message: 'Market pulse, policy & ticker updated',
       icon: CupertinoIcons.checkmark_circle_fill,
     );
   }
@@ -53,7 +59,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
   Widget build(BuildContext context) {
     super.build(context);
     final brightness = Theme.of(context).brightness;
-    final isDark = brightness == Brightness.dark;
     final allMetrics = ref.watch(dashboardMetricsProvider);
     final tickerItems = ref.watch(dashboardTickerProvider);
     final segment = ref.watch(dashboardSegmentProvider);
@@ -85,17 +90,17 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
             onRefresh: () => _handleRefresh(context),
           ),
 
-          // Top AI Breaking-News Marquee Ticker Bar
+          // Top AI Breaking-News 2-Line Card
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
             sliver: SliverToBoxAdapter(
               child: AiTickerBar(items: tickerItems),
             ),
           ),
 
-          // Live Hero Pulse Card (Repo, USD/BDT, BPM6 Reserve)
+          // Compact Live Hero Pulse Card (Repo, USD/BDT, BPM6 Reserve)
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 2, 16, 12),
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
             sliver: SliverToBoxAdapter(
               child: StaggeredEntrance(
                 index: 0,
@@ -107,47 +112,17 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
             ),
           ),
 
-          // Anti-Clutter Segmented Switcher: Market Pulse | Policy & Sector
+          // 3-Segment 2-Line Main Switcher: Market Pulse | Monetary & Fiscal | Policy & Sector
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 2, 16, 14),
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
             sliver: SliverToBoxAdapter(
-              child: GlassContainer(
-                borderRadius: BorderRadius.circular(14),
-                blurSigma: 18,
-                padding: const EdgeInsets.all(4),
-                backgroundColor: isDark
-                    ? const Color(0xCC1C1C1E)
-                    : const Color(0xFFE5E5EA),
-                borderColor: AppColors.border(brightness),
-                shadows: const [],
-                child: SizedBox(
-                  width: double.infinity,
-                  child: CupertinoSlidingSegmentedControl<DashboardSegment>(
-                    groupValue: segment,
-                    thumbColor:
-                        isDark ? const Color(0xFF3A3A3C) : Colors.white,
-                    backgroundColor: Colors.transparent,
-                    onValueChanged: (value) {
-                      if (value == null) return;
-                      AppHaptics.light();
-                      ref.read(dashboardSegmentProvider.notifier).select(value);
-                    },
-                    children: {
-                      for (final seg in DashboardSegment.values)
-                        seg: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          child: Text(
-                            seg.label,
-                            style: AppTextStyles.subheadline(brightness)
-                                .copyWith(
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.textPrimary(brightness),
-                            ),
-                          ),
-                        ),
-                    },
-                  ),
-                ),
+              child: _ThreeSegmentDashboardSwitcher(
+                selected: segment,
+                onChanged: (value) {
+                  if (value == segment) return;
+                  AppHaptics.selection();
+                  ref.read(dashboardSegmentProvider.notifier).select(value);
+                },
               ),
             ),
           ),
@@ -155,7 +130,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
           // Segmented Dashboard Body
           SliverToBoxAdapter(
             child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 280),
+              duration: const Duration(milliseconds: 300),
               switchInCurve: Curves.easeOutExpo,
               switchOutCurve: Curves.easeInCubic,
               transitionBuilder: (child, animation) {
@@ -170,17 +145,22 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                   ),
                 );
               },
-              child: segment == DashboardSegment.marketPulse
-                  ? _MarketPulseBody(
-                      key: const ValueKey('market_pulse'),
-                      metrics: allMetrics,
-                      bottomSpace: bottomSpace,
-                    )
-                  : _PolicySectorBody(
-                      key: const ValueKey('policy_sector'),
-                      metrics: allMetrics,
-                      bottomSpace: bottomSpace,
-                    ),
+              child: switch (segment) {
+                DashboardSegment.marketPulse => _MarketPulseBody(
+                    key: const ValueKey('market_pulse'),
+                    metrics: allMetrics,
+                    bottomSpace: bottomSpace,
+                  ),
+                DashboardSegment.monetaryFiscal => _MonetaryFiscalBody(
+                    key: const ValueKey('monetary_fiscal'),
+                    bottomSpace: bottomSpace,
+                  ),
+                DashboardSegment.policySector => _PolicySectorBody(
+                    key: const ValueKey('policy_sector'),
+                    metrics: allMetrics,
+                    bottomSpace: bottomSpace,
+                  ),
+              },
             ),
           ),
         ],
@@ -205,17 +185,11 @@ class _MarketPulseBody extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // 1. Today's Circular & Deadline Pulse (Slim Top Pill)
-        const Padding(
-          padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
-          child: CircularDeadlinePulsePill(),
-        ),
-
-        // 2. Major Forex Cross-Rates Strip (EUR, GBP, JPY, SAR, AED vs BDT)
+        // 1. 2-Row Forex Cross-Rates (EUR, GBP, JPY / SAR, AED vs BDT)
         ForexCrossRatesStrip(metrics: metrics),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
 
-        // Daily market movers strip
+        // 2. 2-Row Daily Market Movers Strip
         MarketPulseStrip(
           metrics: metrics,
           onSelectMetric: (m) => showMetricDetailSheet(context, m),
@@ -223,7 +197,7 @@ class _MarketPulseBody extends StatelessWidget {
 
         for (int sIdx = 0; sIdx < DashboardSection.values.length; sIdx++) ...[
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 20, 16, 10),
+            padding: const EdgeInsets.fromLTRB(16, 15, 16, 8),
             child: IosSectionHeader(
               title: DashboardSection.values[sIdx].title,
               subtitle: DashboardSection.values[sIdx].subtitle,
@@ -258,6 +232,249 @@ class _MarketPulseBody extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _ThreeSegmentDashboardSwitcher extends StatelessWidget {
+  const _ThreeSegmentDashboardSwitcher({
+    required this.selected,
+    required this.onChanged,
+  });
+
+  final DashboardSegment selected;
+  final ValueChanged<DashboardSegment> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final brightness = Theme.of(context).brightness;
+    final isDark = brightness == Brightness.dark;
+    const segments = DashboardSegment.values;
+    final activeIndex = segments.indexOf(selected);
+
+    return GlassContainer(
+      borderRadius: BorderRadius.circular(16),
+      blurSigma: 18,
+      padding: const EdgeInsets.all(4),
+      backgroundColor:
+          isDark ? const Color(0xCC1C1C1E) : const Color(0xFFE5E5EA),
+      borderColor: AppColors.border(brightness),
+      shadows: const [],
+      child: SizedBox(
+        height: 52,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final segmentWidth = constraints.maxWidth / segments.length;
+            return Stack(
+              children: [
+                AnimatedPositioned(
+                  duration: const Duration(milliseconds: 300),
+                  curve: Curves.easeOutExpo,
+                  left: activeIndex * segmentWidth,
+                  top: 0,
+                  bottom: 0,
+                  width: segmentWidth,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: isDark ? const Color(0xFF3A3A3C) : Colors.white,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: isDark
+                            ? Colors.white.withValues(alpha: 0.08)
+                            : Colors.black.withValues(alpha: 0.04),
+                        width: 0.5,
+                      ),
+                      boxShadow: isDark
+                          ? const []
+                          : [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.06),
+                                blurRadius: 8,
+                                offset: const Offset(0, 2),
+                              ),
+                            ],
+                    ),
+                  ),
+                ),
+                Row(
+                  children: [
+                    for (final seg in segments)
+                      Expanded(
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => onChanged(seg),
+                          child: Center(
+                            child: AnimatedDefaultTextStyle(
+                              duration: const Duration(milliseconds: 220),
+                              curve: Curves.easeOutCubic,
+                              style: AppTextStyles.subheadline(brightness)
+                                  .copyWith(
+                                fontSize: 12.5,
+                                height: 1.18,
+                                fontWeight: seg == selected
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                                color: seg == selected
+                                    ? AppColors.textPrimary(brightness)
+                                    : AppColors.textSecondary(brightness),
+                              ),
+                              child: Text(
+                                seg.label,
+                                textAlign: TextAlign.center,
+                                maxLines: 2,
+                                softWrap: true,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _MonetaryFiscalBody extends ConsumerWidget {
+  const _MonetaryFiscalBody({
+    super.key,
+    required this.bottomSpace,
+  });
+
+  final double bottomSpace;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final brightness = Theme.of(context).brightness;
+    final isDark = brightness == Brightness.dark;
+    final subTab = ref.watch(monetaryFiscalSubTabProvider);
+    final emerald = AppColors.brandEmerald(brightness);
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, 2, 16, bottomSpace),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Sleek iOS pill sub-toggle: Monetary Policy (BB) | Fiscal Policy (MoF)
+          GlassContainer(
+            borderRadius: BorderRadius.circular(13),
+            blurSigma: 14,
+            padding: const EdgeInsets.all(3.5),
+            backgroundColor:
+                isDark ? const Color(0xFF1C1C1E) : const Color(0xFFEDEDF2),
+            borderColor: AppColors.border(brightness),
+            shadows: const [],
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                const subTabs = MonetaryFiscalSubTab.values;
+                final pillWidth = constraints.maxWidth / subTabs.length;
+                final activeIdx = subTabs.indexOf(subTab);
+                return SizedBox(
+                  height: 38,
+                  child: Stack(
+                    children: [
+                      AnimatedPositioned(
+                        duration: const Duration(milliseconds: 280),
+                        curve: Curves.easeOutExpo,
+                        left: activeIdx * pillWidth,
+                        top: 0,
+                        bottom: 0,
+                        width: pillWidth,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: isDark
+                                ? emerald.withValues(alpha: 0.24)
+                                : Colors.white,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: emerald.withValues(
+                                alpha: isDark ? 0.42 : 0.25,
+                              ),
+                              width: 0.8,
+                            ),
+                            boxShadow: isDark
+                                ? const []
+                                : [
+                                    BoxShadow(
+                                      color:
+                                          Colors.black.withValues(alpha: 0.05),
+                                      blurRadius: 6,
+                                      offset: const Offset(0, 1.5),
+                                    ),
+                                  ],
+                          ),
+                        ),
+                      ),
+                      Row(
+                        children: [
+                          for (final tab in subTabs)
+                            Expanded(
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: () {
+                                  if (tab == subTab) return;
+                                  AppHaptics.selection();
+                                  ref
+                                      .read(
+                                        monetaryFiscalSubTabProvider.notifier,
+                                      )
+                                      .select(tab);
+                                },
+                                child: Center(
+                                  child: Text(
+                                    tab.label,
+                                    textAlign: TextAlign.center,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppTextStyles.subheadline(brightness)
+                                        .copyWith(
+                                      fontSize: 12.2,
+                                      fontWeight: tab == subTab
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
+                                      color: tab == subTab
+                                          ? (isDark ? emerald : emerald)
+                                          : AppColors.textSecondary(brightness),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 12),
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 280),
+            switchInCurve: Curves.easeOutExpo,
+            switchOutCurve: Curves.easeInCubic,
+            transitionBuilder: (child, animation) {
+              return FadeTransition(
+                opacity: animation,
+                child: SlideTransition(
+                  position: Tween<Offset>(
+                    begin: const Offset(0.03, 0),
+                    end: Offset.zero,
+                  ).animate(animation),
+                  child: child,
+                ),
+              );
+            },
+            child: subTab == MonetaryFiscalSubTab.monetary
+                ? const MonetaryPolicyView(key: ValueKey('mps_sub_view'))
+                : const FiscalPolicyView(key: ValueKey('fiscal_sub_view')),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -392,7 +609,7 @@ class _BentoSectionGrid extends StatelessWidget {
     for (final metric in metrics) {
       if (metric.isWide) {
         flushCompactPair();
-        if (rows.isNotEmpty) rows.add(const SizedBox(height: 12));
+        if (rows.isNotEmpty) rows.add(const SizedBox(height: 10));
         rows.add(
           BentoMetricCard(
             metric: metric,
@@ -402,14 +619,14 @@ class _BentoSectionGrid extends StatelessWidget {
       } else {
         pendingCompact.add(metric);
         if (pendingCompact.length == 2) {
-          if (rows.isNotEmpty) rows.add(const SizedBox(height: 12));
+          if (rows.isNotEmpty) rows.add(const SizedBox(height: 10));
           flushCompactPair();
         }
       }
     }
 
     if (pendingCompact.isNotEmpty) {
-      if (rows.isNotEmpty) rows.add(const SizedBox(height: 12));
+      if (rows.isNotEmpty) rows.add(const SizedBox(height: 10));
       flushCompactPair();
     }
 
