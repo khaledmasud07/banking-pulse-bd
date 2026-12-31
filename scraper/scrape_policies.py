@@ -54,6 +54,7 @@ try:
 except ImportError:  # pragma: no cover - optional dependency
     PdfReader = None  # type: ignore[assignment]
 
+POLICY_STORAGE_BUCKET = os.getenv("POLICY_STORAGE_BUCKET", "policy_pdfs").strip()
 POLICY_GEMINI_MODEL = os.getenv("POLICY_GEMINI_MODEL", "gemini-2.5-flash").strip()
 BB_MPS_WATCH_URLS: tuple[str, ...] = (
     f"{BB_BASE_URL}/en/index.php/monetaryactivity/monetarypolicy",
@@ -217,6 +218,52 @@ def _is_bot_challenge(html: str) -> bool:
         "please enable javascript to view the page content" in lowered
         or "what code is in the image" in lowered
     )
+
+
+def _ensure_policy_bucket(supabase: Client) -> None:
+    """Create the public `policy_pdfs` bucket if it does not exist yet."""
+    try:
+        buckets = supabase.storage.list_buckets()
+        if any(getattr(b, "id", None) == POLICY_STORAGE_BUCKET for b in buckets):
+            return
+        supabase.storage.create_bucket(
+            POLICY_STORAGE_BUCKET,
+            options={"public": True},
+        )
+    except Exception as exc:
+        logger.debug("Bucket check/create skipped for %s: %s", POLICY_STORAGE_BUCKET, exc)
+
+
+def _mirror_pdf_to_storage(
+    supabase: Client,
+    pdf_path: Path,
+    object_names: tuple[str, ...],
+) -> str | None:
+    """Upload a downloaded PDF into public Supabase Storage and return its URL."""
+    _ensure_policy_bucket(supabase)
+    pdf_bytes = pdf_path.read_bytes()
+    primary_url: str | None = None
+    for obj_name in object_names:
+        try:
+            supabase.storage.from_(POLICY_STORAGE_BUCKET).upload(
+                obj_name,
+                pdf_bytes,
+                file_options={
+                    "content-type": "application/pdf",
+                    "upsert": "true",
+                },
+            )
+            pub = supabase.storage.from_(POLICY_STORAGE_BUCKET).get_public_url(obj_name)
+            if primary_url is None and isinstance(pub, str) and pub.startswith("http"):
+                primary_url = pub
+        except Exception as exc:
+            logger.warning(
+                "Storage mirror upload failed for %s/%s: %s",
+                POLICY_STORAGE_BUCKET,
+                obj_name,
+                exc,
+            )
+    return primary_url
 
 
 def _download_pdf_to_tmp(http_client: httpx.Client, pdf_url: str, name: str) -> Path:
@@ -521,8 +568,8 @@ def sync_monetary_policy(
     supabase: Client | None,
     dry_run: bool,
 ) -> bool:
-    pdf_url = discover_latest_mps_pdf(http_client)
-    if not pdf_url:
+    source_pdf_url = discover_latest_mps_pdf(http_client)
+    if not source_pdf_url:
         logger.info("No official BB MPS PDF URL detected on this run.")
         return False
 
@@ -530,42 +577,105 @@ def sync_monetary_policy(
     if supabase is not None:
         existing_rows = (
             supabase.table("monetary_policy_statements")
-            .select("cycle_key, pdf_url, display_order")
+            .select("cycle_key, pdf_url, source_url, display_order")
             .execute()
             .data
             or []
         )
         known_urls = {
-            _normalize_url(r["pdf_url"])
+            _normalize_url(url)
             for r in existing_rows
-            if isinstance(r.get("pdf_url"), str) and r["pdf_url"].strip()
+            for url in (r.get("pdf_url"), r.get("source_url"))
+            if isinstance(url, str) and url.strip()
         }
-        if _normalize_url(pdf_url) in known_urls:
-            logger.info(
-                "MPS pdf_url already exists in Supabase (%s) — skipping Gemini AI.",
-                pdf_url,
+        if _normalize_url(source_pdf_url) in known_urls:
+            # Ensure older seeded BB row also has a reliable Storage mirror URL if missing
+            matched = next(
+                (
+                    r
+                    for r in existing_rows
+                    if _normalize_url(r.get("source_url") or "")
+                    == _normalize_url(source_pdf_url)
+                    or _normalize_url(r.get("pdf_url") or "")
+                    == _normalize_url(source_pdf_url)
+                ),
+                None,
             )
+            already_mirrored = (
+                matched is not None
+                and isinstance(matched.get("pdf_url"), str)
+                and POLICY_STORAGE_BUCKET in matched["pdf_url"]
+            )
+            if already_mirrored or dry_run:
+                logger.info(
+                    "MPS pdf_url already synced in Supabase (%s) — skipping Gemini AI.",
+                    source_pdf_url,
+                )
+                return False
+
+            # Mirror only the PDF bytes to Supabase Storage (ZERO Gemini API calls).
+            tmp_mirror: Path | None = None
+            try:
+                tmp_mirror = _download_pdf_to_tmp(
+                    http_client, source_pdf_url, "bb_mps_mirror.pdf"
+                )
+                cycle_slug = _safe_slug(matched["cycle_key"]) if matched else "latest"
+                mirrored_url = _mirror_pdf_to_storage(
+                    supabase,
+                    tmp_mirror,
+                    ("mps_latest.pdf", f"mps_{cycle_slug}.pdf"),
+                )
+                if mirrored_url and matched is not None:
+                    supabase.table("monetary_policy_statements").update(
+                        {
+                            "pdf_url": mirrored_url,
+                            "source_url": source_pdf_url,
+                            "updated_at": datetime.now(timezone.utc).isoformat(),
+                        }
+                    ).eq("cycle_key", matched["cycle_key"]).execute()
+                    logger.info(
+                        "Mirrored existing MPS '%s' to Supabase Storage (%s) without Gemini call.",
+                        matched["cycle_key"],
+                        mirrored_url,
+                    )
+            finally:
+                if tmp_mirror and tmp_mirror.exists():
+                    tmp_mirror.unlink(missing_ok=True)
             return False
 
     if dry_run:
-        logger.info("[DRY-RUN] New MPS PDF detected: %s (would extract via %s)", pdf_url, POLICY_GEMINI_MODEL)
+        logger.info(
+            "[DRY-RUN] New MPS PDF detected: %s (would mirror to %s & extract via %s)",
+            source_pdf_url,
+            POLICY_STORAGE_BUCKET,
+            POLICY_GEMINI_MODEL,
+        )
         return True
 
     if not GEMINI_API_KEY:
-        logger.warning("GEMINI_API_KEY unset; cannot extract new MPS %s.", pdf_url)
+        logger.warning("GEMINI_API_KEY unset; cannot extract new MPS %s.", source_pdf_url)
         return False
 
     ai_client = genai.Client(api_key=GEMINI_API_KEY)
     tmp_pdf: Path | None = None
+    mirrored_url: str | None = None
     try:
-        tmp_pdf = _download_pdf_to_tmp(http_client, pdf_url, "bb_mps_latest.pdf")
+        tmp_pdf = _download_pdf_to_tmp(http_client, source_pdf_url, "bb_mps_latest.pdf")
         extracted_text = _extract_pdf_text(tmp_pdf)
         payload = extract_mps_with_gemini(ai_client, tmp_pdf, extracted_text)
+        cycle_key = _safe_slug(payload.period_code)
+        if supabase is not None:
+            mirrored_url = _mirror_pdf_to_storage(
+                supabase,
+                tmp_pdf,
+                ("mps_latest.pdf", f"mps_{cycle_key}.pdf"),
+            )
     finally:
         if tmp_pdf and tmp_pdf.exists():
             tmp_pdf.unlink(missing_ok=True)
 
     cycle_key = _safe_slug(payload.period_code)
+    effective_pdf_url = mirrored_url or source_pdf_url
     if supabase is not None:
         # Mark older rows not latest & bump display_order by 1 so the new cycle leads.
         for row in existing_rows:
@@ -585,7 +695,8 @@ def sync_monetary_policy(
             "fiscal_year": payload.fiscal_year,
             "stance": payload.stance,
             "is_latest": True,
-            "pdf_url": pdf_url,
+            "pdf_url": effective_pdf_url,
+            "source_url": source_pdf_url,
             "repo_rate": round(payload.repo_rate, 2),
             "sdf_rate": round(payload.sdf_rate, 2),
             "slf_rate": round(payload.slf_rate, 2),
@@ -603,7 +714,11 @@ def sync_monetary_policy(
         supabase.table("monetary_policy_statements").upsert(
             record, on_conflict="cycle_key"
         ).execute()
-        logger.info("Upserted new MPS cycle '%s' (is_latest=true).", cycle_key)
+        logger.info(
+            "Upserted new MPS cycle '%s' (is_latest=true, pdf_url=%s).",
+            cycle_key,
+            effective_pdf_url,
+        )
     return True
 
 

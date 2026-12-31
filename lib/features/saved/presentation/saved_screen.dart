@@ -422,8 +422,27 @@ class _GroupedMenuTile extends StatelessWidget {
               width: 38,
               height: 38,
               decoration: BoxDecoration(
-                color: iconColor.withValues(alpha: isDark ? 0.24 : 0.12),
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    iconColor.withValues(alpha: isDark ? 0.30 : 0.18),
+                    iconColor.withValues(alpha: isDark ? 0.16 : 0.08),
+                  ],
+                ),
                 borderRadius: BorderRadius.circular(11),
+                border: Border.all(
+                  color: iconColor.withValues(alpha: isDark ? 0.42 : 0.22),
+                  width: 0.8,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: iconColor.withValues(alpha: isDark ? 0.22 : 0.16),
+                    blurRadius: 10,
+                    spreadRadius: 0.2,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
               ),
               child: Icon(
                 icon,
@@ -554,8 +573,14 @@ class _CreatorDetailsCard extends StatelessWidget {
                   ),
                   boxShadow: [
                     BoxShadow(
-                      color: emerald.withValues(alpha: isDark ? 0.35 : 0.22),
-                      blurRadius: 10,
+                      color: emerald.withValues(alpha: isDark ? 0.42 : 0.28),
+                      blurRadius: 14,
+                      spreadRadius: 0.5,
+                    ),
+                    BoxShadow(
+                      color: accent.withValues(alpha: isDark ? 0.22 : 0.14),
+                      blurRadius: 16,
+                      offset: const Offset(0, 3),
                     ),
                   ],
                 ),

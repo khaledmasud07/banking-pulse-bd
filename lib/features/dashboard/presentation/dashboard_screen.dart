@@ -245,23 +245,44 @@ class _ThreeSegmentDashboardSwitcher extends StatelessWidget {
   final DashboardSegment selected;
   final ValueChanged<DashboardSegment> onChanged;
 
+  (Color primary, Color secondary) _paletteFor(
+    DashboardSegment seg,
+    bool isDark,
+  ) {
+    return switch (seg) {
+      DashboardSegment.marketPulse => (
+          isDark ? const Color(0xFF38BDF8) : const Color(0xFF007AFF),
+          const Color(0xFF38BDF8),
+        ),
+      DashboardSegment.monetaryFiscal => (
+          isDark ? const Color(0xFF34D399) : const Color(0xFF059669),
+          const Color(0xFF10B981),
+        ),
+      DashboardSegment.policySector => (
+          isDark ? const Color(0xFF818CF8) : const Color(0xFF4F46E5),
+          const Color(0xFF818CF8),
+        ),
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final brightness = Theme.of(context).brightness;
     final isDark = brightness == Brightness.dark;
     const segments = DashboardSegment.values;
     final activeIndex = segments.indexOf(selected);
+    final (activePrimary, activeSecondary) = _paletteFor(selected, isDark);
 
     return GlassContainer(
-      borderRadius: BorderRadius.circular(16),
-      blurSigma: 18,
-      padding: const EdgeInsets.all(4),
+      borderRadius: BorderRadius.circular(17),
+      blurSigma: 20,
+      padding: const EdgeInsets.all(4.5),
       backgroundColor:
-          isDark ? const Color(0xCC1C1C1E) : const Color(0xFFE5E5EA),
+          isDark ? const Color(0xCC17191D) : const Color(0xE8ECEFF5),
       borderColor: AppColors.border(brightness),
       shadows: const [],
       child: SizedBox(
-        height: 52,
+        height: 54,
         child: LayoutBuilder(
           builder: (context, constraints) {
             final segmentWidth = constraints.maxWidth / segments.length;
@@ -274,25 +295,40 @@ class _ThreeSegmentDashboardSwitcher extends StatelessWidget {
                   top: 0,
                   bottom: 0,
                   width: segmentWidth,
-                  child: Container(
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 280),
+                    curve: Curves.easeOutCubic,
                     decoration: BoxDecoration(
-                      color: isDark ? const Color(0xFF3A3A3C) : Colors.white,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: isDark
-                            ? Colors.white.withValues(alpha: 0.08)
-                            : Colors.black.withValues(alpha: 0.04),
-                        width: 0.5,
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: isDark
+                            ? [
+                                activePrimary.withValues(alpha: 0.28),
+                                activeSecondary.withValues(alpha: 0.14),
+                              ]
+                            : [
+                                Colors.white.withValues(alpha: 0.96),
+                                activeSecondary.withValues(alpha: 0.12),
+                              ],
                       ),
-                      boxShadow: isDark
-                          ? const []
-                          : [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.06),
-                                blurRadius: 8,
-                                offset: const Offset(0, 2),
-                              ),
-                            ],
+                      borderRadius: BorderRadius.circular(13),
+                      border: Border.all(
+                        color: activePrimary.withValues(
+                          alpha: isDark ? 0.55 : 0.38,
+                        ),
+                        width: 0.8,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: activePrimary.withValues(
+                            alpha: isDark ? 0.24 : 0.22,
+                          ),
+                          blurRadius: 12,
+                          spreadRadius: 0.5,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -315,7 +351,7 @@ class _ThreeSegmentDashboardSwitcher extends StatelessWidget {
                                     ? FontWeight.w700
                                     : FontWeight.w500,
                                 color: seg == selected
-                                    ? AppColors.textPrimary(brightness)
+                                    ? _paletteFor(seg, isDark).$1
                                     : AppColors.textSecondary(brightness),
                               ),
                               child: Text(
@@ -352,20 +388,23 @@ class _MonetaryFiscalBody extends ConsumerWidget {
     final brightness = Theme.of(context).brightness;
     final isDark = brightness == Brightness.dark;
     final subTab = ref.watch(monetaryFiscalSubTabProvider);
-    final emerald = AppColors.brandEmerald(brightness);
+    final emerald = isDark ? const Color(0xFF34D399) : const Color(0xFF059669);
+    final indigo = isDark ? const Color(0xFF818CF8) : const Color(0xFF4F46E5);
+    final activeColor =
+        subTab == MonetaryFiscalSubTab.monetary ? emerald : indigo;
 
     return Padding(
       padding: EdgeInsets.fromLTRB(16, 2, 16, bottomSpace),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Sleek iOS pill sub-toggle: Monetary Policy (BB) | Fiscal Policy (MoF)
+          // Sleek iOS luminous pill sub-toggle: Monetary Policy (BB) | Fiscal Policy (MoF)
           GlassContainer(
-            borderRadius: BorderRadius.circular(13),
-            blurSigma: 14,
-            padding: const EdgeInsets.all(3.5),
+            borderRadius: BorderRadius.circular(14),
+            blurSigma: 16,
+            padding: const EdgeInsets.all(4),
             backgroundColor:
-                isDark ? const Color(0xFF1C1C1E) : const Color(0xFFEDEDF2),
+                isDark ? const Color(0xFF17191D) : const Color(0xFFECEFF5),
             borderColor: AppColors.border(brightness),
             shadows: const [],
             child: LayoutBuilder(
@@ -374,7 +413,7 @@ class _MonetaryFiscalBody extends ConsumerWidget {
                 final pillWidth = constraints.maxWidth / subTabs.length;
                 final activeIdx = subTabs.indexOf(subTab);
                 return SizedBox(
-                  height: 38,
+                  height: 39,
                   child: Stack(
                     children: [
                       AnimatedPositioned(
@@ -384,28 +423,39 @@ class _MonetaryFiscalBody extends ConsumerWidget {
                         top: 0,
                         bottom: 0,
                         width: pillWidth,
-                        child: Container(
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 240),
                           decoration: BoxDecoration(
-                            color: isDark
-                                ? emerald.withValues(alpha: 0.24)
-                                : Colors.white,
+                            gradient: LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: isDark
+                                  ? [
+                                      activeColor.withValues(alpha: 0.28),
+                                      activeColor.withValues(alpha: 0.14),
+                                    ]
+                                  : [
+                                      Colors.white,
+                                      activeColor.withValues(alpha: 0.10),
+                                    ],
+                            ),
                             borderRadius: BorderRadius.circular(10),
                             border: Border.all(
-                              color: emerald.withValues(
-                                alpha: isDark ? 0.42 : 0.25,
+                              color: activeColor.withValues(
+                                alpha: isDark ? 0.52 : 0.34,
                               ),
                               width: 0.8,
                             ),
-                            boxShadow: isDark
-                                ? const []
-                                : [
-                                    BoxShadow(
-                                      color:
-                                          Colors.black.withValues(alpha: 0.05),
-                                      blurRadius: 6,
-                                      offset: const Offset(0, 1.5),
-                                    ),
-                                  ],
+                            boxShadow: [
+                              BoxShadow(
+                                color: activeColor.withValues(
+                                  alpha: isDark ? 0.22 : 0.18,
+                                ),
+                                blurRadius: 10,
+                                spreadRadius: 0.3,
+                                offset: const Offset(0, 1.5),
+                              ),
+                            ],
                           ),
                         ),
                       ),
@@ -437,7 +487,7 @@ class _MonetaryFiscalBody extends ConsumerWidget {
                                           ? FontWeight.w700
                                           : FontWeight.w500,
                                       color: tab == subTab
-                                          ? (isDark ? emerald : emerald)
+                                          ? activeColor
                                           : AppColors.textSecondary(brightness),
                                     ),
                                   ),

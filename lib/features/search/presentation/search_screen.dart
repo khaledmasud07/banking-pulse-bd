@@ -250,6 +250,16 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                               ? accent
                               : AppColors.border(brightness),
                         ),
+                        boxShadow: searchState.filters.hasAny
+                            ? [
+                                BoxShadow(
+                                  color: accent.withValues(alpha: 0.26),
+                                  blurRadius: 10,
+                                  spreadRadius: 0.3,
+                                  offset: const Offset(0, 2),
+                                ),
+                              ]
+                            : const [],
                       ),
                       child: Icon(
                         CupertinoIcons.slider_horizontal_3,
@@ -368,6 +378,19 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                                                   ),
                                             borderRadius:
                                                 BorderRadius.circular(999),
+                                            boxShadow: selected
+                                                ? [
+                                                    BoxShadow(
+                                                      color: chipColor
+                                                          .withValues(
+                                                        alpha: 0.25,
+                                                      ),
+                                                      blurRadius: 8,
+                                                      offset:
+                                                          const Offset(0, 2),
+                                                    ),
+                                                  ]
+                                                : const [],
                                           ),
                                           alignment: Alignment.center,
                                           child: Text(

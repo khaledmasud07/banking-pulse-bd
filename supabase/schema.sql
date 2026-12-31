@@ -91,6 +91,7 @@ CREATE TABLE public.monetary_policy_statements (
   stance TEXT,
   is_latest BOOLEAN NOT NULL DEFAULT false,
   pdf_url TEXT,
+  source_url TEXT,
   repo_rate NUMERIC(6, 2) NOT NULL,
   sdf_rate NUMERIC(6, 2) NOT NULL,
   slf_rate NUMERIC(6, 2) NOT NULL,

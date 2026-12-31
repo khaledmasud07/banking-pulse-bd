@@ -266,16 +266,36 @@ class _NewsScreenState extends ConsumerState<NewsScreen>
                             vertical: 8,
                           ),
                           decoration: BoxDecoration(
+                            gradient: isSelected
+                                ? LinearGradient(
+                                    colors: [
+                                      emerald,
+                                      emerald.withValues(alpha: 0.85),
+                                    ],
+                                  )
+                                : null,
                             color: isSelected
-                                ? emerald
+                                ? null
                                 : AppColors.card(brightness),
                             borderRadius: BorderRadius.circular(999),
                             border: Border.all(
                               color: isSelected
                                   ? emerald
                                   : AppColors.border(brightness),
-                              width: 1,
+                              width: isSelected ? 0.8 : 1,
                             ),
+                            boxShadow: isSelected
+                                ? [
+                                    BoxShadow(
+                                      color: emerald.withValues(
+                                        alpha: isDark ? 0.30 : 0.22,
+                                      ),
+                                      blurRadius: 10,
+                                      spreadRadius: 0.3,
+                                      offset: const Offset(0, 2),
+                                    ),
+                                  ]
+                                : const [],
                           ),
                           alignment: Alignment.center,
                           child: Text(

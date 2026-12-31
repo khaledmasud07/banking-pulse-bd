@@ -1200,4 +1200,30 @@ void main() {
       expect(budgets.first.highlights.length, 5);
     },
   );
+
+  test(
+    'OfflineCacheService classifies Connection reset / Handshake / WAF errors for fallback',
+    () {
+      expect(
+        OfflineCacheService.isConnectionOrWafFailure(
+          'ClientException: Connection reset by peer, uri=https://www.bb.org.bd/...',
+        ),
+        isTrue,
+      );
+      expect(
+        OfflineCacheService.isConnectionOrWafFailure(
+          'TLS HandshakeException: Connection terminated during handshake',
+        ),
+        isTrue,
+      );
+      expect(
+        OfflineCacheService.isConnectionOrWafFailure('HTTP 403 Forbidden'),
+        isTrue,
+      );
+      expect(
+        OfflineCacheService.isConnectionOrWafFailure('SocketException: Failed host lookup'),
+        isFalse,
+      );
+    },
+  );
 }

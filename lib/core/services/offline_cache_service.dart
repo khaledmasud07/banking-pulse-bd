@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
@@ -168,8 +169,90 @@ class OfflineCacheService {
         bytes[3] == 0x46; // F
   }
 
+  static bool isConnectionOrWafFailure(String? errorDetail) {
+    final lower = (errorDetail ?? '').toLowerCase();
+    return lower.contains('connection reset') ||
+        lower.contains('handshake') ||
+        lower.contains('clientexception') ||
+        lower.contains('rejected') ||
+        lower.contains('403') ||
+        lower.contains('406') ||
+        lower.contains('http 200 (text/html');
+  }
+
+  /// Downloads via `dart:io.HttpClient` with HTTP/1.1 non-persistent
+  /// connections and mobile Chrome headers when `package:http` hits TLS/WAF resets.
+  Future<Uint8List?> _downloadWithHttpClientFallback(
+    String rawUrl, {
+    void Function(double progress)? onProgress,
+  }) async {
+    final httpClient = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 25)
+      ..idleTimeout = const Duration(seconds: 15)
+      ..autoUncompress = true;
+
+    try {
+      var currentUri = Uri.parse(rawUrl);
+      for (int hop = 0; hop < 5; hop++) {
+        final req = await httpClient.getUrl(currentUri);
+        req.followRedirects = false;
+        req.persistentConnection = false;
+        headersForUrl(currentUri.toString()).forEach((k, v) {
+          req.headers.set(k, v);
+        });
+        req.headers.set(HttpHeaders.connectionHeader, 'close');
+
+        final resp = await req.close().timeout(const Duration(seconds: 40));
+        if (resp.isRedirect && resp.headers.value(HttpHeaders.locationHeader) != null) {
+          final nextLoc = resp.headers.value(HttpHeaders.locationHeader)!;
+          currentUri = currentUri.resolve(nextLoc);
+          await resp.drain<void>();
+          continue;
+        }
+
+        if (resp.statusCode >= 200 && resp.statusCode < 300) {
+          final total = resp.contentLength;
+          final builder = BytesBuilder(copy: false);
+          int received = 0;
+          await for (final chunk
+              in resp.timeout(const Duration(seconds: 40))) {
+            builder.add(chunk);
+            received += chunk.length;
+            if (total > 0 && onProgress != null) {
+              onProgress((received / total).clamp(0.05, 1.0));
+            }
+          }
+          final result = builder.takeBytes();
+          if (result.isNotEmpty && _looksLikePdf(result)) {
+            return result;
+          }
+          final ct = resp.headers.contentType?.mimeType ?? 'unknown';
+          lastErrorMessage = 'HTTP ${resp.statusCode} ($ct returned instead of PDF)';
+          return null;
+        }
+
+        lastErrorMessage = 'HTTP ${resp.statusCode} ${resp.reasonPhrase}'.trim();
+        await resp.drain<void>();
+        return null;
+      }
+      lastErrorMessage = 'Too many redirects';
+      return null;
+    } on HandshakeException catch (exc) {
+      lastErrorMessage = 'TLS HandshakeException: ${exc.message}';
+      return null;
+    } on SocketException catch (exc) {
+      lastErrorMessage = 'SocketException: ${exc.message}';
+      return null;
+    } catch (exc) {
+      lastErrorMessage = exc.toString();
+      return null;
+    } finally {
+      httpClient.close(force: true);
+    }
+  }
+
   /// Downloads [circular]'s PDF from [remoteUrl] with 45s timeout, redirect
-  /// following, and browser headers, streaming progress cleanly to disk.
+  /// following, browser headers, and `HttpClient` HTTP/1.1 reset recovery.
   /// Never substitutes a mock asset when [circular.isMaster] is true or when a
   /// remote official URL is configured.
   Future<OfflineCircularModel?> cacheCircular(
@@ -216,9 +299,20 @@ class OfflineCacheService {
                 'HTTP ${streamed.statusCode} ${streamed.reasonPhrase ?? ''}'.trim();
           }
         } on TimeoutException {
-          lastErrorMessage = 'Timed out after 45s while contacting bb.org.bd';
+          lastErrorMessage = 'Timed out after 45s while contacting server';
         } catch (exc) {
           lastErrorMessage = exc.toString();
+        }
+
+        // Layer 2: Automatic retry using standalone HttpClient (non-persistent
+        // connection + HTTP/1.1 close) when Connection reset / TLS / WAF hit.
+        if (bytes == null &&
+            (isConnectionOrWafFailure(lastErrorMessage) ||
+                effectiveUrl.contains('bb.org.bd'))) {
+          bytes = await _downloadWithHttpClientFallback(
+            effectiveUrl,
+            onProgress: onProgress,
+          );
         }
       } else if (!circular.isMaster) {
         bytes = await _loadBundledBytes(circular);

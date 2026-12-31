@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:syncfusion_flutter_pdfviewer/pdfviewer.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:webview_flutter/webview_flutter.dart';
 
 import '../../../core/providers/bookmarks_provider.dart';
 import '../../../core/services/offline_cache_service.dart';
@@ -65,9 +66,43 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
   bool _isStreamingPdf = false;
   bool _isFastScrolling = false;
   bool _networkLoadFailed = false;
+  bool _useWebViewFallback = false;
+  WebViewController? _fallbackWebController;
+  double _webViewProgress = 0.1;
   String? _remoteErrorReason;
   double? _downloadProgress;
   HighlightPaletteColor _selectedColor = HighlightPaletteColor.yellow;
+
+  static bool get _isTestBinding =>
+      WidgetsBinding.instance.runtimeType.toString().contains('Test');
+
+  void _activateWebViewFallback(String targetUrl) {
+    if (_isTestBinding || !mounted) return;
+    final cleanUrl = OfflineCacheService.sanitizePdfUrl(targetUrl);
+    final isBbMps = widget.circular.id.startsWith('mps_') ||
+        cleanUrl.contains('bb.org.bd');
+    final webTarget = isBbMps && cleanUrl.toLowerCase().contains('.pdf')
+        ? 'https://www.bb.org.bd/en/index.php/monetaryactivity/monetarypolicy'
+        : cleanUrl;
+
+    final controller = WebViewController()
+      ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setNavigationDelegate(
+        NavigationDelegate(
+          onProgress: (p) {
+            if (!mounted) return;
+            setState(() => _webViewProgress = (p / 100).clamp(0.05, 1.0));
+          },
+        ),
+      )
+      ..loadRequest(Uri.parse(webTarget));
+
+    setState(() {
+      _fallbackWebController = controller;
+      _useWebViewFallback = true;
+      _networkLoadFailed = true;
+    });
+  }
 
   int _currentPage = 1;
   int _totalPages = 1;
@@ -132,6 +167,11 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
       _downloadProgress = null;
       _remoteErrorReason = err;
     });
+    if (saved == null &&
+        OfflineCacheService.isConnectionOrWafFailure(err) &&
+        remoteUrl.contains('bb.org.bd')) {
+      _activateWebViewFallback(remoteUrl);
+    }
   }
 
   @override
@@ -465,6 +505,21 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
         circularNumber: widget.circular.circularNumber,
         progress: _downloadProgress,
       );
+    } else if (_useWebViewFallback && _fallbackWebController != null) {
+      pdfWidget = Column(
+        children: [
+          if (_webViewProgress < 1.0)
+            LinearProgressIndicator(
+              value: _webViewProgress,
+              minHeight: 2.5,
+              backgroundColor: Colors.transparent,
+              valueColor: AlwaysStoppedAnimation<Color>(accent),
+            ),
+          Expanded(
+            child: WebViewWidget(controller: _fallbackWebController!),
+          ),
+        ],
+      );
     } else if (hasLocalCache) {
       pdfWidget = SfPdfViewer.file(
         cachedFile,
@@ -498,9 +553,19 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
         onDocumentLoaded: onLoaded,
         onDocumentLoadFailed: (details) {
           if (!mounted) return;
+          final msg = details.description;
+          if (OfflineCacheService.isConnectionOrWafFailure(msg) ||
+              remoteUrl.contains('bb.org.bd')) {
+            setState(() {
+              _networkLoadFailed = true;
+              _remoteErrorReason ??= msg;
+            });
+            _activateWebViewFallback(remoteUrl);
+            return;
+          }
           setState(() {
             _networkLoadFailed = true;
-            _remoteErrorReason ??= details.description;
+            _remoteErrorReason ??= msg;
           });
         },
         onPageChanged: onPage,

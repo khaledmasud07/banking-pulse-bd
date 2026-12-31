@@ -167,47 +167,121 @@ class _CircularsScreenState extends ConsumerState<CircularsScreen>
                 onRefresh: () => _handleRefresh(showToast: true),
               ),
 
-              // Prominent All Circulars | Master Circulars frosted switcher
+              // Prominent All Circulars | Master Circulars luminous sliding switcher
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
                 sliver: SliverToBoxAdapter(
                   child: GlassContainer(
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(15),
                     blurSigma: 18,
-                    padding: const EdgeInsets.all(3),
-                    backgroundColor: AppColors.neutralFill(brightness),
+                    padding: const EdgeInsets.all(4),
+                    backgroundColor: isDark
+                        ? const Color(0xCC17191D)
+                        : const Color(0xE8ECEFF5),
                     borderColor: AppColors.border(brightness),
                     shadows: const [],
-                    child: SizedBox(
-                      width: double.infinity,
-                      child: CupertinoSlidingSegmentedControl<CircularsSegment>(
-                        groupValue: segment,
-                        thumbColor:
-                            isDark ? const Color(0xFF3A3A3C) : Colors.white,
-                        backgroundColor: Colors.transparent,
-                        onValueChanged: (value) {
-                          if (value == null) return;
-                          AppHaptics.light();
-                          ref
-                              .read(circularsSegmentProvider.notifier)
-                              .select(value);
-                          _scrollToTop();
-                        },
-                        children: {
-                          for (final seg in CircularsSegment.values)
-                            seg: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 8),
-                              child: Text(
-                                seg.label,
-                                style: AppTextStyles.subheadline(brightness)
-                                    .copyWith(
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.textPrimary(brightness),
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        const segs = CircularsSegment.values;
+                        final pillW = constraints.maxWidth / segs.length;
+                        final activeIdx = segs.indexOf(segment);
+                        final glowColor = segment == CircularsSegment.master
+                            ? (isDark
+                                ? const Color(0xFF34D399)
+                                : const Color(0xFF059669))
+                            : (isDark
+                                ? const Color(0xFF818CF8)
+                                : const Color(0xFF4F46E5));
+
+                        return SizedBox(
+                          height: 40,
+                          child: Stack(
+                            children: [
+                              AnimatedPositioned(
+                                duration: const Duration(milliseconds: 280),
+                                curve: Curves.easeOutExpo,
+                                left: activeIdx * pillW,
+                                top: 0,
+                                bottom: 0,
+                                width: pillW,
+                                child: AnimatedContainer(
+                                  duration: const Duration(milliseconds: 240),
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      begin: Alignment.topLeft,
+                                      end: Alignment.bottomRight,
+                                      colors: isDark
+                                          ? [
+                                              glowColor.withValues(alpha: 0.28),
+                                              glowColor.withValues(alpha: 0.14),
+                                            ]
+                                          : [
+                                              Colors.white,
+                                              glowColor.withValues(alpha: 0.10),
+                                            ],
+                                    ),
+                                    borderRadius: BorderRadius.circular(11),
+                                    border: Border.all(
+                                      color: glowColor.withValues(
+                                        alpha: isDark ? 0.52 : 0.36,
+                                      ),
+                                      width: 0.8,
+                                    ),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: glowColor.withValues(
+                                          alpha: isDark ? 0.24 : 0.20,
+                                        ),
+                                        blurRadius: 11,
+                                        spreadRadius: 0.4,
+                                        offset: const Offset(0, 2),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
-                            ),
-                        },
-                      ),
+                              Row(
+                                children: [
+                                  for (final seg in segs)
+                                    Expanded(
+                                      child: GestureDetector(
+                                        behavior: HitTestBehavior.opaque,
+                                        onTap: () {
+                                          if (seg == segment) return;
+                                          AppHaptics.light();
+                                          ref
+                                              .read(
+                                                circularsSegmentProvider
+                                                    .notifier,
+                                              )
+                                              .select(seg);
+                                          _scrollToTop();
+                                        },
+                                        child: Center(
+                                          child: Text(
+                                            seg.label,
+                                            style: AppTextStyles.subheadline(
+                                              brightness,
+                                            ).copyWith(
+                                              fontWeight: seg == segment
+                                                  ? FontWeight.w700
+                                                  : FontWeight.w500,
+                                              color: seg == segment
+                                                  ? glowColor
+                                                  : AppColors.textSecondary(
+                                                      brightness,
+                                                    ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        );
+                      },
                     ),
                   ),
                 ),
@@ -245,16 +319,36 @@ class _CircularsScreenState extends ConsumerState<CircularsScreen>
                             vertical: 9,
                           ),
                           decoration: BoxDecoration(
+                            gradient: isSelected
+                                ? LinearGradient(
+                                    colors: [
+                                      chipColor,
+                                      chipColor.withValues(alpha: 0.84),
+                                    ],
+                                  )
+                                : null,
                             color: isSelected
-                                ? chipColor
+                                ? null
                                 : AppColors.card(brightness),
                             borderRadius: BorderRadius.circular(999),
                             border: Border.all(
                               color: isSelected
-                                  ? chipColor
+                                  ? chipColor.withValues(alpha: 0.9)
                                   : AppColors.border(brightness),
-                              width: 1,
+                              width: isSelected ? 0.8 : 1,
                             ),
+                            boxShadow: isSelected
+                                ? [
+                                    BoxShadow(
+                                      color: chipColor.withValues(
+                                        alpha: isDark ? 0.34 : 0.24,
+                                      ),
+                                      blurRadius: 10,
+                                      spreadRadius: 0.3,
+                                      offset: const Offset(0, 2),
+                                    ),
+                                  ]
+                                : const [],
                           ),
                           alignment: Alignment.center,
                           child: Text(

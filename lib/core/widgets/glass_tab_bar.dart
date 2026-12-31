@@ -60,11 +60,21 @@ class GlassTabBar extends StatelessWidget {
   final ValueChanged<int> onSelect;
   final PageController? pageController;
 
+  Color _accentForIndex(int idx, bool isDark) {
+    return switch (idx) {
+      0 => isDark ? const Color(0xFF38BDF8) : const Color(0xFF007AFF),
+      1 => isDark ? const Color(0xFF818CF8) : const Color(0xFF4F46E5),
+      2 => isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7),
+      3 => isDark ? const Color(0xFF34D399) : const Color(0xFF059669),
+      _ => isDark ? const Color(0xFFA78BFA) : const Color(0xFF6366F1),
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final brightness = Theme.of(context).brightness;
     final isDark = brightness == Brightness.dark;
-    final accent = AppColors.accent(brightness);
+    final activeColor = _accentForIndex(selectedIndex, isDark);
     final inactive = AppColors.textSecondary(brightness);
     final bottomPadding = MediaQuery.paddingOf(context).bottom;
 
@@ -109,32 +119,56 @@ class GlassTabBar extends StatelessWidget {
                         ? (pageController!.page ?? selectedIndex.toDouble())
                             .clamp(0.0, (_tabItems.length - 1).toDouble())
                         : selectedIndex.toDouble();
+                    final curColor = _accentForIndex(pagePos.round(), isDark);
                     return Positioned(
                       left: itemWidth * pagePos,
                       top: 0,
                       bottom: 0,
                       width: itemWidth,
-                      child: child!,
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 220),
+                        margin: const EdgeInsets.symmetric(horizontal: 2),
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: isDark
+                                ? [
+                                    curColor.withValues(alpha: 0.28),
+                                    curColor.withValues(alpha: 0.12),
+                                  ]
+                                : [
+                                    Colors.white.withValues(alpha: 0.96),
+                                    curColor.withValues(alpha: 0.14),
+                                  ],
+                          ),
+                          borderRadius: BorderRadius.circular(24),
+                          border: Border.all(
+                            color: curColor.withValues(
+                              alpha: isDark ? 0.48 : 0.32,
+                            ),
+                            width: 0.8,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: curColor.withValues(
+                                alpha: isDark ? 0.24 : 0.20,
+                              ),
+                              blurRadius: 12,
+                              spreadRadius: 0.5,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
+                        ),
+                      ),
                     );
                   },
-                  child: Container(
-                    margin: const EdgeInsets.symmetric(horizontal: 2),
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? accent.withValues(alpha: 0.20)
-                          : accent.withValues(alpha: 0.11),
-                      borderRadius: BorderRadius.circular(24),
-                      border: Border.all(
-                        color: accent.withValues(alpha: isDark ? 0.28 : 0.12),
-                        width: 0.8,
-                      ),
-                    ),
-                  ),
                 ),
                 Row(
                   children: List.generate(_tabItems.length, (index) {
                     final spec = _tabItems[index];
                     final isSelected = index == selectedIndex;
+                    final itemColor = isSelected ? activeColor : inactive;
 
                     return Expanded(
                       child: Semantics(
@@ -163,7 +197,7 @@ class GlassTabBar extends StatelessWidget {
                                   child: Icon(
                                     isSelected ? spec.activeIcon : spec.icon,
                                     size: 21,
-                                    color: isSelected ? accent : inactive,
+                                    color: itemColor,
                                   ),
                                 ),
                                 const SizedBox(height: 3),
@@ -177,7 +211,7 @@ class GlassTabBar extends StatelessWidget {
                                     fontWeight: isSelected
                                         ? FontWeight.w700
                                         : FontWeight.w500,
-                                    color: isSelected ? accent : inactive,
+                                    color: itemColor,
                                     letterSpacing: -0.1,
                                   ),
                                 ),
