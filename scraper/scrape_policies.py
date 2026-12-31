@@ -388,10 +388,10 @@ def discover_latest_fiscal_pdf(http_client: httpx.Client) -> str | None:
                 text = " ".join(a.get_text(" ", strip=True).split())
                 lower_all = f"{href} {text}".lower()
                 abs_page = urljoin(MOF_HOME_URL, href)
-                if "সংক্ষিপ্তসার" in text or "budget in brief" in lower_all:
+                if "বাজেট বক্তৃতা" in text or "budget speech" in lower_all:
                     if abs_page not in prioritized_pages:
                         prioritized_pages.append(abs_page)
-                elif "budget-mof" in lower_all or "বাজেট বক্তৃতা" in text:
+                elif "সংক্ষিপ্তসার" in text or "budget in brief" in lower_all or "budget-mof" in lower_all:
                     if abs_page not in secondary_pages:
                         secondary_pages.append(abs_page)
     except Exception as exc:

@@ -8,8 +8,8 @@ import '../../../../core/utils/haptics.dart';
 import '../../../../core/widgets/ios_modal_sheet.dart';
 import '../../models/policy_models.dart';
 
-/// Opens a dual-audience (Everyday Citizen + Economist/Banker) insight sheet
-/// with an inline `বাংলা | English` switcher (default `বাংলা`).
+/// Opens a 100% Bangla dual-audience (সাধারণ মানুষ + অর্থনীতিবিদ ও ব্যাংকার)
+/// insight bottom sheet for any tapped Monetary or Fiscal policy indicator.
 Future<void> showPolicyDualInsightSheet(
   BuildContext context, {
   required PolicyDualInsight insight,
@@ -18,28 +18,14 @@ Future<void> showPolicyDualInsightSheet(
   AppHaptics.light();
   return showIosModalSheet(
     context: context,
-    builder: (_) => _PolicyDualInsightBody(
-      insight: insight,
-      initialLanguage: initialLanguage,
-    ),
+    builder: (_) => _PolicyDualInsightBody(insight: insight),
   );
 }
 
-class _PolicyDualInsightBody extends StatefulWidget {
-  const _PolicyDualInsightBody({
-    required this.insight,
-    required this.initialLanguage,
-  });
+class _PolicyDualInsightBody extends StatelessWidget {
+  const _PolicyDualInsightBody({required this.insight});
 
   final PolicyDualInsight insight;
-  final PolicyLanguage initialLanguage;
-
-  @override
-  State<_PolicyDualInsightBody> createState() => _PolicyDualInsightBodyState();
-}
-
-class _PolicyDualInsightBodyState extends State<_PolicyDualInsightBody> {
-  late PolicyLanguage _lang = widget.initialLanguage;
 
   @override
   Widget build(BuildContext context) {
@@ -48,21 +34,16 @@ class _PolicyDualInsightBodyState extends State<_PolicyDualInsightBody> {
     final emerald = AppColors.brandEmerald(brightness);
     final accent = AppColors.accent(brightness);
     final bottomPadding = MediaQuery.paddingOf(context).bottom;
-    final isBn = _lang == PolicyLanguage.bangla;
-    final i = widget.insight;
+    final i = insight;
 
-    TextStyle bodyStyle(Color color, {double fontSize = 14, FontWeight weight = FontWeight.w400}) {
-      if (isBn) {
-        return GoogleFonts.notoSansBengali(
-          fontSize: fontSize,
-          height: 1.56,
-          fontWeight: weight,
-          color: color,
-        );
-      }
-      return AppTextStyles.body(brightness).copyWith(
+    TextStyle bnStyle(
+      Color color, {
+      double fontSize = 14,
+      FontWeight weight = FontWeight.w400,
+    }) {
+      return GoogleFonts.notoSansBengali(
         fontSize: fontSize,
-        height: 1.48,
+        height: 1.54,
         fontWeight: weight,
         color: color,
       );
@@ -86,37 +67,40 @@ class _PolicyDualInsightBodyState extends State<_PolicyDualInsightBody> {
                   children: [
                     Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3.5,
+                        horizontal: 9,
+                        vertical: 4,
                       ),
                       decoration: BoxDecoration(
                         color: emerald.withValues(alpha: isDark ? 0.22 : 0.12),
                         borderRadius: BorderRadius.circular(999),
                       ),
                       child: Text(
-                        i.badgeLabel.toUpperCase(),
-                        style: AppTextStyles.categoryTag(brightness).copyWith(
-                          fontSize: 9.5,
+                        i.badgeLabel,
+                        style: GoogleFonts.notoSansBengali(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
                           color: emerald,
                         ),
                       ),
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 7),
                     Text(
-                      isBn && i.titleBn.isNotEmpty ? i.titleBn : i.titleEn,
-                      style: isBn
-                          ? GoogleFonts.notoSansBengali(
-                              fontSize: 19,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.textPrimary(brightness),
-                            )
-                          : AppTextStyles.title2(brightness),
+                      i.titleBn.isNotEmpty ? i.titleBn : i.titleEn,
+                      style: GoogleFonts.notoSansBengali(
+                        fontSize: 18.5,
+                        height: 1.35,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary(brightness),
+                      ),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       i.valueDisplay,
-                      style: AppTextStyles.headline(brightness).copyWith(
+                      style: GoogleFonts.notoSansBengali(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
                         color: accent,
+                      ).copyWith(
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
@@ -142,39 +126,9 @@ class _PolicyDualInsightBodyState extends State<_PolicyDualInsightBody> {
             ],
           ),
 
-          const SizedBox(height: 14),
-
-          // Language Switcher: বাংলা | English
-          SizedBox(
-            width: double.infinity,
-            child: CupertinoSlidingSegmentedControl<PolicyLanguage>(
-              groupValue: _lang,
-              thumbColor: isDark ? const Color(0xFF3A3A3C) : Colors.white,
-              backgroundColor: AppColors.neutralFill(brightness),
-              onValueChanged: (v) {
-                if (v == null) return;
-                AppHaptics.selection();
-                setState(() => _lang = v);
-              },
-              children: {
-                for (final lang in PolicyLanguage.values)
-                  lang: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 7),
-                    child: Text(
-                      lang.label,
-                      style: AppTextStyles.subheadline(brightness).copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textPrimary(brightness),
-                      ),
-                    ),
-                  ),
-              },
-            ),
-          ),
-
           const SizedBox(height: 16),
 
-          // Everyday Citizen Card
+          // Everyday Citizen Card (বাংলা)
           Container(
             width: double.infinity,
             padding: const EdgeInsets.all(15),
@@ -194,25 +148,20 @@ class _PolicyDualInsightBodyState extends State<_PolicyDualInsightBody> {
                     const SizedBox(width: 7),
                     Expanded(
                       child: Text(
-                        isBn
-                            ? 'সাধারণ মানুষের জন্য (Everyday Impact)'
-                            : 'For Everyday Citizens',
-                        style: isBn
-                            ? GoogleFonts.notoSansBengali(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w800,
-                                color: emerald,
-                              )
-                            : AppTextStyles.categoryTag(brightness)
-                                .copyWith(color: emerald),
+                        'সাধারণ মানুষের জন্য',
+                        style: GoogleFonts.notoSansBengali(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                          color: emerald,
+                        ),
                       ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  isBn ? i.citizenBn : i.citizenEn,
-                  style: bodyStyle(AppColors.textPrimary(brightness)),
+                  i.citizenBn.isNotEmpty ? i.citizenBn : i.citizenEn,
+                  style: bnStyle(AppColors.textPrimary(brightness)),
                 ),
               ],
             ),
@@ -220,7 +169,7 @@ class _PolicyDualInsightBodyState extends State<_PolicyDualInsightBody> {
 
           const SizedBox(height: 12),
 
-          // Economist & Banker Technical Card
+          // Economist & Banker Technical Card (বাংলা)
           Container(
             width: double.infinity,
             padding: const EdgeInsets.all(15),
@@ -238,25 +187,20 @@ class _PolicyDualInsightBodyState extends State<_PolicyDualInsightBody> {
                     const SizedBox(width: 7),
                     Expanded(
                       child: Text(
-                        isBn
-                            ? 'অর্থনীতিবিদ ও ব্যাংকারদের বিশ্লেষণ'
-                            : 'Economist & Banker View',
-                        style: isBn
-                            ? GoogleFonts.notoSansBengali(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w800,
-                                color: accent,
-                              )
-                            : AppTextStyles.categoryTag(brightness)
-                                .copyWith(color: accent),
+                        'অর্থনীতিবিদ ও ব্যাংকারদের বিশ্লেষণ',
+                        style: GoogleFonts.notoSansBengali(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                          color: accent,
+                        ),
                       ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  isBn ? i.expertBn : i.expertEn,
-                  style: bodyStyle(AppColors.textPrimary(brightness)),
+                  i.expertBn.isNotEmpty ? i.expertBn : i.expertEn,
+                  style: bnStyle(AppColors.textPrimary(brightness)),
                 ),
                 if (i.technicalNote.isNotEmpty) ...[
                   const SizedBox(height: 8),
@@ -289,9 +233,11 @@ class _PolicyDualInsightBodyState extends State<_PolicyDualInsightBody> {
                           Expanded(
                             child: Text(
                               line,
-                              style: AppTextStyles.caption(brightness).copyWith(
+                              style: GoogleFonts.notoSansBengali(
+                                fontSize: 12.5,
+                                height: 1.45,
                                 color: AppColors.textPrimary(brightness),
-                                fontSize: 12,
+                              ).copyWith(
                                 fontFeatures: const [
                                   FontFeature.tabularFigures(),
                                 ],

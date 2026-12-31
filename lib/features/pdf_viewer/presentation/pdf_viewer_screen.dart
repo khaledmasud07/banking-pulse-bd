@@ -6,6 +6,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:syncfusion_flutter_pdfviewer/pdfviewer.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/providers/bookmarks_provider.dart';
 import '../../../core/services/offline_cache_service.dart';
@@ -18,6 +19,7 @@ import '../../../core/widgets/ios_modal_sheet.dart';
 import '../../../core/widgets/ios_toast.dart';
 import '../../ai_summary/presentation/ai_summary_sheet.dart';
 import '../../circulars/models/circular_model.dart';
+import '../../saved/presentation/portal_webview_screen.dart';
 import '../../saved/providers/offline_cache_provider.dart';
 import '../data/pdf_asset_resolver.dart';
 import '../models/pdf_annotation_models.dart';
@@ -259,6 +261,20 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
     );
   }
 
+  Future<void> _openInExternalBrowser(String rawUrl) async {
+    AppHaptics.light();
+    final uri = Uri.tryParse(OfflineCacheService.sanitizePdfUrl(rawUrl));
+    if (uri == null) return;
+    final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!launched && mounted) {
+      showIosToast(
+        context,
+        message: 'Could not launch external browser',
+        icon: CupertinoIcons.exclamationmark_circle,
+      );
+    }
+  }
+
   Future<String?> _promptNoteText({
     required String title,
     required String hint,
@@ -469,7 +485,7 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
     } else if (remoteUrl != null && !_networkLoadFailed) {
       pdfWidget = SfPdfViewer.network(
         remoteUrl,
-        headers: OfflineCacheService.browserHeaders,
+        headers: OfflineCacheService.headersForUrl(remoteUrl),
         controller: _pdfController,
         canShowScrollHead: false,
         canShowScrollStatus: false,
@@ -492,11 +508,31 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
         onTap: onPdfTap,
       );
     } else if (widget.circular.isMaster || hasRemoteUrl) {
-      // Never substitute the 3-page mock summary PDF for official Master Circulars.
+      final isBudgetDoc = widget.circular.id.startsWith('budget_') ||
+          (remoteUrl?.contains('oraclecloud') ?? false) ||
+          (remoteUrl?.contains('mof.gov.bd') ?? false);
       pdfWidget = _OfficialPdfOfflineCard(
         circularNumber: widget.circular.circularNumber,
         errorDetail: _remoteErrorReason,
+        portalLabel: isBudgetDoc
+            ? 'Open Official MoF Budget Portal'
+            : 'Open Official BB Portal',
         onRetry: _prepareRemotePdfIfNeeded,
+        onOpenPortal: () {
+          AppHaptics.light();
+          pushPortalWebView(
+            context,
+            title: isBudgetDoc
+                ? 'Ministry of Finance Budget Portal'
+                : 'Bangladesh Bank MPS Portal',
+            url: isBudgetDoc
+                ? 'https://mof.gov.bd/pages/budget-mofs?filters=%7B%22budget_category%22%3A%2269402ff43a9d8304af772aad%22%7D'
+                : 'https://www.bb.org.bd/en/index.php/monetaryactivity/monetarypolicy',
+          );
+        },
+        onOpenExternal: remoteUrl != null
+            ? () => _openInExternalBrowser(remoteUrl)
+            : null,
       );
     } else {
       pdfWidget = SfPdfViewer.asset(
@@ -674,6 +710,17 @@ class _PdfViewerScreenState extends ConsumerState<PdfViewerScreen> {
                                     : AppColors.textPrimary(brightness),
                               ),
                             ),
+                            if (remoteUrl != null)
+                              IconButton(
+                                tooltip: 'Open in External Browser',
+                                onPressed: () =>
+                                    _openInExternalBrowser(remoteUrl),
+                                icon: Icon(
+                                  CupertinoIcons.compass,
+                                  size: 20,
+                                  color: AppColors.textPrimary(brightness),
+                                ),
+                              ),
                           ],
                         ),
                         if (_showSearchBar) ...[
@@ -983,11 +1030,17 @@ class _OfficialPdfOfflineCard extends StatelessWidget {
     required this.circularNumber,
     required this.onRetry,
     this.errorDetail,
+    this.portalLabel,
+    this.onOpenPortal,
+    this.onOpenExternal,
   });
 
   final String circularNumber;
   final VoidCallback onRetry;
   final String? errorDetail;
+  final String? portalLabel;
+  final VoidCallback? onOpenPortal;
+  final VoidCallback? onOpenExternal;
 
   @override
   Widget build(BuildContext context) {
@@ -1064,6 +1117,43 @@ class _OfficialPdfOfflineCard extends StatelessWidget {
                   ),
                 ),
               ),
+              if (onOpenPortal != null) ...[
+                const SizedBox(height: 10),
+                CupertinoButton(
+                  color: AppColors.secondaryCard(brightness),
+                  borderRadius: BorderRadius.circular(999),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 9,
+                  ),
+                  onPressed: onOpenPortal,
+                  child: Text(
+                    portalLabel ?? 'Open Official Portal',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: accent,
+                    ),
+                  ),
+                ),
+              ],
+              if (onOpenExternal != null) ...[
+                const SizedBox(height: 6),
+                CupertinoButton(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 6,
+                  ),
+                  onPressed: onOpenExternal,
+                  child: Text(
+                    'Open in External Browser',
+                    style: AppTextStyles.caption(brightness).copyWith(
+                      color: AppColors.textSecondary(brightness),
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
         ),

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -16,9 +18,10 @@ import '../../models/policy_models.dart';
 import '../../providers/dashboard_provider.dart';
 import 'policy_dual_insight_sheet.dart';
 
-/// Detailed Fiscal Policy (Ministry of Finance National Budget) sub-view
-/// featuring FY switcher, animated budget counters, interactive stacked deficit
-/// financing bar, 5 expandable citizen/banker highlights, and Budget PDF/AI.
+/// 100% Bangla Fiscal Policy (Ministry of Finance National Budget) view
+/// featuring FY switcher, Revenue vs. Expenditure YoY comparison bars, Top
+/// Sectoral allocations, Deficit & Bank Borrowing YoY, Tax/Excise quick table,
+/// interactive stacked financing bar, 5 expandable cards, and Budget PDF/AI.
 class FiscalPolicyView extends ConsumerStatefulWidget {
   const FiscalPolicyView({super.key});
 
@@ -30,30 +33,36 @@ class _FiscalPolicyViewState extends ConsumerState<FiscalPolicyView> {
   int _selectedFinancingIndex = 0;
   final Set<String> _expandedHighlights = {'income_tax', 'excise_duty'};
 
-  String _formatCrore(double crore) {
+  String _formatCroreBn(double crore) {
     final rounded = crore.round();
     final s = rounded.toString();
-    if (s.length <= 3) return '৳$s Cr';
+    if (s.length <= 3) return '৳$s কোটি';
     final last3 = s.substring(s.length - 3);
     final rest = s.substring(0, s.length - 3);
     final grouped = rest.replaceAllMapped(
       RegExp(r'(\d+?)(?=(\d{2})+$)'),
       (m) => '${m[1]},',
     );
-    return '৳$grouped,$last3 Cr';
+    return '৳$grouped,$last3 কোটি';
+  }
+
+  String _bnPeriodMonths(FiscalPolicyBudget budget) {
+    return budget.fyKey == 'fy_2025_26'
+        ? 'জুলাই ২০২৫ – জুন ২০২৬'
+        : 'জুলাই ২০২৬ – জুন ২০২৭';
   }
 
   CircularModel _asBudgetCircular(FiscalPolicyBudget budget) {
     return CircularModel(
-      id: 'budget_${budget.fyKey}',
-      circularNumber: 'MoF Budget · ${budget.label}',
+      id: 'budget_${budget.fyKey}_v2',
+      circularNumber: 'অর্থ মন্ত্রণালয় বাজেট · ${budget.label}',
       department: BbDepartment.dos,
-      title: 'National Budget in Brief (${budget.periodMonths})',
+      title: 'জাতীয় বাজেট ও বক্তৃতা (${_bnPeriodMonths(budget)})',
       summary:
-          'Total Budget ${_formatCrore(budget.totalBudgetCrore)}, Revenue Target ${_formatCrore(budget.revenueTargetCrore)}, Deficit ${budget.deficitGdpPct.toStringAsFixed(2)}% of GDP, Bank Borrowing ${_formatCrore(budget.bankBorrowingCrore)}.',
+          'মোট বাজেট ${_formatCroreBn(budget.totalBudgetCrore)}, রাজস্ব লক্ষ্যমাত্রা ${_formatCroreBn(budget.revenueTargetCrore)}, ঘাটতি GDP-এর ${budget.deficitGdpPct.toStringAsFixed(2)}% এবং ব্যাংক ঋণ ${_formatCroreBn(budget.bankBorrowingCrore)}।',
       keyHighlights: [
         for (final h in budget.highlights.take(4))
-          '${h.titleEn}: ${h.headlineValue}',
+          '${h.titleBn}: ${h.headlineValue}',
       ],
       issueDate: DateTime(2026, 6, 4),
       effectiveDate: DateTime(2026, 7, 1),
@@ -71,8 +80,9 @@ class _FiscalPolicyViewState extends ConsumerState<FiscalPolicyView> {
     } else {
       pushPortalWebView(
         context,
-        title: 'MoF Budget (${budget.label})',
-        url: url ?? 'https://mof.gov.bd',
+        title: 'অর্থ মন্ত্রণালয় বাজেট (${budget.label})',
+        url: url ??
+            'https://mof.gov.bd/pages/budget-mofs?filters=%7B%22budget_category%22%3A%2269402ff43a9d8304af772aad%22%7D',
       );
     }
   }
@@ -89,72 +99,61 @@ class _FiscalPolicyViewState extends ConsumerState<FiscalPolicyView> {
 
     final budgets = ref.watch(fiscalBudgetsProvider);
     final selectedFy = ref.watch(selectedFiscalYearKeyProvider);
-    final lang = ref.watch(policyLanguageProvider);
-    final isBn = lang == PolicyLanguage.bangla;
 
     final budget = budgets.firstWhere(
       (b) => b.fyKey == selectedFy,
       orElse: () => budgets.first,
     );
+    final prevBudget = budgets.length > 1
+        ? budgets.firstWhere(
+            (b) => b.fyKey != budget.fyKey,
+            orElse: () => budgets.last,
+          )
+        : budget;
 
     final totalFin = budget.totalFinancingCrore > 0
         ? budget.totalFinancingCrore
         : 1.0;
     final financingSegments = [
       (
-        label: 'Bank Borrowing Target',
-        labelBn: 'ব্যাংক থেকে ঋণ লক্ষ্যমাত্রা',
+        labelBn: 'ব্যাংক খাত থেকে ঋণ',
         crore: budget.bankBorrowingCrore,
         pct: (budget.bankBorrowingCrore / totalFin) * 100,
         color: accent,
         citizenBn:
-            'সরকার ব্যাংক থেকে বেশি ঋণ নিলে সাধারণ গ্রাহক ও ব্যবসায়ীদের জন্য ব্যাংক ঋণ কিছুটা কমে যেতে পারে।',
-        citizenEn:
-            'Heavy government borrowing from banks can leave tighter liquidity for household and SME loans.',
+            'সরকার ব্যাংক থেকে বেশি ঋণ নিলে সাধারণ গ্রাহক ও ব্যবসায়ীদের জন্য ঋণপ্রবাহ কিছুটা সীমিত হতে পারে।',
         expertBn:
-            'ব্যাংক ব্যবস্থা থেকে ${budget.bankBorrowingCrore.round()} কোটি টাকা ঋণ ট্রেজারি বিল/বন্ড ইল্ডে চাপ রাখতে পারে।',
-        expertEn:
-            'Treasury desks must absorb ৳${(budget.bankBorrowingCrore / 1000).toStringAsFixed(1)}K Cr G-Sec issuance, shaping SLR yields.',
+            'ব্যাংক ব্যবস্থা থেকে ${_formatCroreBn(budget.bankBorrowingCrore)} ঋণ ট্রেজারি বিল ও বন্ড ইল্ডে চাপ রাখতে পারে।',
       ),
       (
-        label: 'Non-Bank (Sanchayapatra)',
-        labelBn: 'সঞ্চয়পত্র ও ব্যাংক-বহির্ভূত ঋণ',
+        labelBn: 'সঞ্চয়পত্র ও নন-ব্যাংক ঋণ',
         crore: budget.nonBankBorrowingCrore,
         pct: (budget.nonBankBorrowingCrore / totalFin) * 100,
         color: amber,
         citizenBn:
-            'সঞ্চয়পত্র বিক্রি সীমিত রেখে ব্যাংক আমানত ও বন্ড বাজারে ভারসাম্য বজায় রাখা হচ্ছে।',
-        citizenEn:
-            'Moderate Sanchayapatra targets encourage citizens to use formal bank deposits and treasury bills.',
+            'সঞ্চয়পত্র বিক্রি সংযত রেখে ব্যাংক আমানত ও সরকারি ট্রেজারি বন্ডে বিনিয়োগ উৎসাহিত করা হচ্ছে।',
         expertBn:
-            'ব্যাংক-বহির্ভূত ঋণ (${budget.nonBankBorrowingCrore.round()} কোটি টাকা) সুদের বোঝা কমাতে সহায়ক।',
-        expertEn:
-            'Contained NSC net sales lower long-term sovereign interest costs and aid monetary transmission.',
+            'ব্যাংক-বহির্ভূত উৎস থেকে ${_formatCroreBn(budget.nonBankBorrowingCrore)} ঋণ দীর্ঘমেয়াদি সুদের ব্যয় কমাতে সহায়ক।',
       ),
       (
-        label: 'Foreign Loans & Grants',
         labelBn: 'বৈদেশিক ঋণ ও অনুদান',
         crore: budget.foreignBorrowingCrore,
         pct: (budget.foreignBorrowingCrore / totalFin) * 100,
         color: emerald,
         citizenBn:
-            'বিদেশি ঋণ ও সহায়তা বৈদেশিক মুদ্রার রিজার্ভ বাড়িয়ে আমদানি ও ডলারের দর স্থিতিশীল রাখে।',
-        citizenEn:
-            'External budget financing supports FX reserves, helping stabilize import costs and USD/BDT.',
+            'বৈদেশিক ঋণ ও সহায়তা দেশের রিজার্ভ বাড়িয়ে আমদানি খরচ ও ডলারের দর স্থিতিশীল রাখতে সাহায্য করে।',
         expertBn:
-            '${budget.foreignBorrowingCrore.round()} কোটি টাকার বৈদেশিক অর্থায়ন অভ্যন্তরীণ ক্রাউডিং-আউট কমায় ও BPM6 রিজার্ভ বাড়ায়।',
-        expertEn:
-            'Concessional multilateral flows cushion FX reserves and reduce domestic G-Sec crowding-out.',
+            '${_formatCroreBn(budget.foreignBorrowingCrore)} বৈদেশিক অর্থায়ন অভ্যন্তরীণ ক্রাউডিং-আউট কমায় ও রিজার্ভ শক্তিশালী করে।',
       ),
     ];
 
-    final activeSeg =
-        financingSegments[_selectedFinancingIndex.clamp(0, financingSegments.length - 1)];
+    final activeSeg = financingSegments[
+        _selectedFinancingIndex.clamp(0, financingSegments.length - 1)];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // 1. Fiscal Year Header & Switcher + বাংলা/English Toggle
+        // 1. Fiscal Year Header & Switcher (100% বাংলা)
         GlassContainer(
           borderRadius: BorderRadius.circular(20),
           blurSigma: 20,
@@ -163,105 +162,79 @@ class _FiscalPolicyViewState extends ConsumerState<FiscalPolicyView> {
               isDark ? const Color(0xCC151B20) : const Color(0xEBFFFFFF),
           borderColor: AppColors.border(brightness),
           shadows: const [],
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: Row(
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'NATIONAL BUDGET · MINISTRY OF FINANCE',
-                          style: AppTextStyles.categoryTag(brightness).copyWith(
-                            color: indigo,
-                            fontSize: 10,
-                          ),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          '${budget.label} · ${budget.periodMonths}',
-                          style: AppTextStyles.headline(brightness).copyWith(
-                            fontSize: 16,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  PopupMenuButton<String>(
-                    initialValue: budget.fyKey,
-                    onSelected: (key) {
-                      AppHaptics.selection();
-                      ref.read(selectedFiscalYearKeyProvider.notifier).select(key);
-                    },
-                    itemBuilder: (_) => [
-                      for (final b in budgets)
-                        PopupMenuItem<String>(
-                          value: b.fyKey,
-                          child: Text('${b.label} (${b.periodMonths})'),
-                        ),
-                    ],
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 11,
-                        vertical: 7,
-                      ),
-                      decoration: BoxDecoration(
-                        color: indigo.withValues(alpha: isDark ? 0.24 : 0.12),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: indigo.withValues(alpha: 0.35),
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            budget.label,
-                            style: AppTextStyles.caption(brightness).copyWith(
-                              fontWeight: FontWeight.w700,
-                              color: indigo,
-                            ),
-                          ),
-                          const SizedBox(width: 4),
-                          Icon(
-                            CupertinoIcons.chevron_down,
-                            size: 13,
-                            color: indigo,
-                          ),
-                        ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'জাতীয় বাজেট · অর্থ মন্ত্রণালয় (MoF)',
+                      style: GoogleFonts.notoSansBengali(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: indigo,
                       ),
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 3),
+                    Text(
+                      '${budget.label} · ${_bnPeriodMonths(budget)}',
+                      style: GoogleFonts.notoSansBengali(
+                        fontSize: 16,
+                        height: 1.35,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary(brightness),
+                      ).copyWith(
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
-                child: CupertinoSlidingSegmentedControl<PolicyLanguage>(
-                  groupValue: lang,
-                  thumbColor: isDark ? const Color(0xFF3A3A3C) : Colors.white,
-                  backgroundColor: AppColors.neutralFill(brightness),
-                  onValueChanged: (next) {
-                    if (next == null) return;
-                    AppHaptics.selection();
-                    ref.read(policyLanguageProvider.notifier).select(next);
-                  },
-                  children: {
-                    for (final l in PolicyLanguage.values)
-                      l: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 6),
-                        child: Text(
-                          l.label,
-                          style: AppTextStyles.caption(brightness).copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.textPrimary(brightness),
-                          ),
+              const SizedBox(width: 8),
+              PopupMenuButton<String>(
+                initialValue: budget.fyKey,
+                onSelected: (key) {
+                  AppHaptics.selection();
+                  ref.read(selectedFiscalYearKeyProvider.notifier).select(key);
+                },
+                itemBuilder: (_) => [
+                  for (final b in budgets)
+                    PopupMenuItem<String>(
+                      value: b.fyKey,
+                      child: Text('${b.label} (${_bnPeriodMonths(b)})'),
+                    ),
+                ],
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 11,
+                    vertical: 7,
+                  ),
+                  decoration: BoxDecoration(
+                    color: indigo.withValues(alpha: isDark ? 0.24 : 0.12),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: indigo.withValues(alpha: 0.35),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        budget.label,
+                        style: AppTextStyles.caption(brightness).copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: indigo,
                         ),
                       ),
-                  },
+                      const SizedBox(width: 4),
+                      Icon(
+                        CupertinoIcons.chevron_down,
+                        size: 13,
+                        color: indigo,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ],
@@ -274,23 +247,20 @@ class _FiscalPolicyViewState extends ConsumerState<FiscalPolicyView> {
         BouncingTap(
           onTap: () => showPolicyDualInsightSheet(
             context,
-            initialLanguage: lang,
             insight: PolicyDualInsight(
-              titleBn: 'জাতীয় বাজেট ও ঘাটতি অর্থায়ন',
+              titleBn: 'জাতীয় বাজেটের আকার ও ঘাটতি অর্থায়ন',
               titleEn: 'Budget Deficit & Bank Borrowing',
               valueDisplay:
-                  '${_formatCrore(budget.totalBudgetCrore)} · Deficit ${budget.deficitGdpPct.toStringAsFixed(2)}% GDP',
+                  '${_formatCroreBn(budget.totalBudgetCrore)} · ঘাটতি GDP-এর ${budget.deficitGdpPct.toStringAsFixed(2)}%',
               badgeLabel: budget.label,
               citizenBn:
-                  'বাজেট ঘাটতি জিডিপির ${budget.deficitGdpPct.toStringAsFixed(2)}% এ সীমিত রাখায় নিত্যপণ্যের মূল্যস্ফীতি ও সুদহারের চাপ কমাতে সাহায্য করবে।',
-              citizenEn:
-                  'Keeping the budget deficit at ${budget.deficitGdpPct.toStringAsFixed(2)}% of GDP helps curb inflation and keeps borrowing sustainable.',
+                  'বাজেট ঘাটতি GDP-এর ${budget.deficitGdpPct.toStringAsFixed(2)}% এ সীমিত রাখায় নিত্যপণ্যের মূল্যস্ফীতি ও ব্যাংক সুদের চাপ কমাতে সাহায্য করবে।',
+              citizenEn: '',
               expertBn:
-                  'মোট রাজস্ব ${_formatCrore(budget.revenueTargetCrore)} (এনবিআর ${_formatCrore(budget.nbrRevenueCrore)}) ও ঘাটতি ${_formatCrore(budget.deficitCrore)}; ব্যাংক ঋণ ${_formatCrore(budget.bankBorrowingCrore)}।',
-              expertEn:
-                  'NBR revenue ${_formatCrore(budget.nbrRevenueCrore)} + Non-Tax ${_formatCrore(budget.nonTaxRevenueCrore)}; deficit financed 50% via bank G-Secs and 38% foreign flows.',
+                  'মোট রাজস্ব ${_formatCroreBn(budget.revenueTargetCrore)} (NBR ${_formatCroreBn(budget.nbrRevenueCrore)}) ও ঘাটতি ${_formatCroreBn(budget.deficitCrore)}; ব্যাংক ঋণ ${_formatCroreBn(budget.bankBorrowingCrore)}।',
+              expertEn: '',
               technicalNote:
-                  'Deficit Share of GDP: ${budget.deficitGdpPct.toStringAsFixed(2)}%',
+                  'ঘাটতি / GDP অনুপাত: ${budget.deficitGdpPct.toStringAsFixed(2)}%',
             ),
           ),
           borderRadius: BorderRadius.circular(22),
@@ -305,8 +275,10 @@ class _FiscalPolicyViewState extends ConsumerState<FiscalPolicyView> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'BUDGET SIZE & DEFICIT FINANCING',
-                  style: AppTextStyles.categoryTag(brightness).copyWith(
+                  'বাজেটের আকার ও ঘাটতি অর্থায়ন',
+                  style: GoogleFonts.notoSansBengali(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
                     color: indigo,
                   ),
                 ),
@@ -315,18 +287,18 @@ class _FiscalPolicyViewState extends ConsumerState<FiscalPolicyView> {
                   children: [
                     Expanded(
                       child: _AnimatedBudgetStat(
-                        label: 'Total Budget',
+                        label: 'মোট বাজেট',
                         targetCrore: budget.totalBudgetCrore,
-                        formatter: _formatCrore,
+                        formatter: _formatCroreBn,
                         color: AppColors.textPrimary(brightness),
                       ),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: _AnimatedBudgetStat(
-                        label: 'Revenue Target',
+                        label: 'রাজস্ব লক্ষ্যমাত্রা',
                         targetCrore: budget.revenueTargetCrore,
-                        formatter: _formatCrore,
+                        formatter: _formatCroreBn,
                         color: emerald,
                       ),
                     ),
@@ -336,9 +308,10 @@ class _FiscalPolicyViewState extends ConsumerState<FiscalPolicyView> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Budget Deficit',
-                            style: AppTextStyles.caption(brightness).copyWith(
-                              fontSize: 10.5,
+                            'বাজেট ঘাটতি',
+                            style: GoogleFonts.notoSansBengali(
+                              fontSize: 11,
+                              color: AppColors.textSecondary(brightness),
                             ),
                           ),
                           const SizedBox(height: 3),
@@ -367,17 +340,14 @@ class _FiscalPolicyViewState extends ConsumerState<FiscalPolicyView> {
                 ),
                 const SizedBox(height: 14),
                 Text(
-                  isBn
-                      ? 'ঘাটতি অর্থায়ন (বিস্তারিত দেখতে খণ্ডে ট্যাপ করুন)'
-                      : 'DEFICIT FINANCING (TAP SEGMENT TO INSPECT)',
-                  style: AppTextStyles.caption(brightness).copyWith(
-                    fontSize: 10.5,
+                  'ঘাটতি অর্থায়ন (বিস্তারিত দেখতে খণ্ডে ট্যাপ করুন)',
+                  style: GoogleFonts.notoSansBengali(
+                    fontSize: 11.5,
                     fontWeight: FontWeight.w700,
                     color: AppColors.textSecondary(brightness),
                   ),
                 ),
                 const SizedBox(height: 8),
-                // Interactive Stacked Financing Bar
                 ClipRRect(
                   borderRadius: BorderRadius.circular(10),
                   child: SizedBox(
@@ -388,7 +358,8 @@ class _FiscalPolicyViewState extends ConsumerState<FiscalPolicyView> {
                             idx < financingSegments.length;
                             idx++)
                           Expanded(
-                            flex: mathMaxOne(
+                            flex: math.max(
+                              1,
                               financingSegments[idx].pct.round(),
                             ),
                             child: GestureDetector(
@@ -428,7 +399,6 @@ class _FiscalPolicyViewState extends ConsumerState<FiscalPolicyView> {
                   ),
                 ),
                 const SizedBox(height: 10),
-                // Pinned Interactive Tooltip Box for Selected Financing Segment
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.all(12),
@@ -457,19 +427,21 @@ class _FiscalPolicyViewState extends ConsumerState<FiscalPolicyView> {
                           const SizedBox(width: 7),
                           Expanded(
                             child: Text(
-                              isBn ? activeSeg.labelBn : activeSeg.label,
-                              style: AppTextStyles.subheadline(brightness)
-                                  .copyWith(
+                              activeSeg.labelBn,
+                              style: GoogleFonts.notoSansBengali(
+                                fontSize: 13.5,
                                 fontWeight: FontWeight.w700,
                                 color: AppColors.textPrimary(brightness),
                               ),
                             ),
                           ),
                           Text(
-                            '${_formatCrore(activeSeg.crore)} (${activeSeg.pct.toStringAsFixed(1)}%)',
-                            style: AppTextStyles.caption(brightness).copyWith(
+                            '${_formatCroreBn(activeSeg.crore)} (${activeSeg.pct.toStringAsFixed(1)}%)',
+                            style: GoogleFonts.notoSansBengali(
+                              fontSize: 11.5,
                               fontWeight: FontWeight.w800,
                               color: activeSeg.color,
+                            ).copyWith(
                               fontFeatures: const [
                                 FontFeature.tabularFigures(),
                               ],
@@ -479,17 +451,12 @@ class _FiscalPolicyViewState extends ConsumerState<FiscalPolicyView> {
                       ),
                       const SizedBox(height: 5),
                       Text(
-                        isBn ? activeSeg.citizenBn : activeSeg.expertEn,
-                        style: (isBn
-                                ? GoogleFonts.notoSansBengali(
-                                    fontSize: 12.5,
-                                    height: 1.45,
-                                    color: AppColors.textPrimary(brightness),
-                                  )
-                                : AppTextStyles.caption(brightness).copyWith(
-                                    fontSize: 12,
-                                    color: AppColors.textPrimary(brightness),
-                                  )),
+                        activeSeg.citizenBn,
+                        style: GoogleFonts.notoSansBengali(
+                          fontSize: 12.5,
+                          height: 1.48,
+                          color: AppColors.textPrimary(brightness),
+                        ),
                       ),
                     ],
                   ),
@@ -499,14 +466,44 @@ class _FiscalPolicyViewState extends ConsumerState<FiscalPolicyView> {
           ),
         ),
 
+        const SizedBox(height: 12),
+
+        // 3. আয় বনাম ব্যয় (Revenue vs Expenditure YoY Comparison Card)
+        _RevenueExpenditureYoyCard(
+          budget: budget,
+          prevBudget: prevBudget,
+          formatCrore: _formatCroreBn,
+        ),
+
+        const SizedBox(height: 12),
+
+        // 4. খাতভিত্তিক বরাদ্দ (Top 6 Sectoral Mini-Bars)
+        const _SectoralAllocationsCard(),
+
+        const SizedBox(height: 12),
+
+        // 5. ঘাটতি ও ব্যাংক ঋণ তুলনা (FY vs Prev FY YoY)
+        _DeficitBorrowingYoyCard(
+          budget: budget,
+          prevBudget: prevBudget,
+          formatCrore: _formatCroreBn,
+        ),
+
+        const SizedBox(height: 12),
+
+        // 6. কর ও আবগারি শুল্ক কুইক টেবিল (Personal Tax + Excise Slabs)
+        _TaxExciseQuickTable(isFY27: budget.fyKey != 'fy_2025_26'),
+
         const SizedBox(height: 14),
 
-        // 3. Citizen & Banker Tax / Banking Highlights (5 Expandable Cards)
+        // 7. নাগরিক ও ব্যাংকারদের জন্য কর ও ব্যাংকিং হাইলাইটস (5 Expandable Cards)
         Padding(
           padding: const EdgeInsets.only(left: 2, bottom: 8),
           child: Text(
-            'CITIZEN & BANKER TAX HIGHLIGHTS',
-            style: AppTextStyles.categoryTag(brightness).copyWith(
+            'নাগরিক ও ব্যাংকারদের মূল কর ও বাজেট নির্দেশনা',
+            style: GoogleFonts.notoSansBengali(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
               color: AppColors.textSecondary(brightness),
             ),
           ),
@@ -514,7 +511,6 @@ class _FiscalPolicyViewState extends ConsumerState<FiscalPolicyView> {
         for (final item in budget.highlights) ...[
           _FiscalHighlightAccordion(
             item: item,
-            lang: lang,
             isExpanded: _expandedHighlights.contains(item.key),
             onToggle: () {
               AppHaptics.light();
@@ -527,7 +523,6 @@ class _FiscalPolicyViewState extends ConsumerState<FiscalPolicyView> {
             onInspect: () => showPolicyDualInsightSheet(
               context,
               insight: item.toDualInsight(),
-              initialLanguage: lang,
             ),
           ),
           const SizedBox(height: 9),
@@ -535,7 +530,7 @@ class _FiscalPolicyViewState extends ConsumerState<FiscalPolicyView> {
 
         const SizedBox(height: 8),
 
-        // 4. Official MoF Budget in Brief PDF & AI Briefing
+        // 8. Official MoF Budget PDF & AI Briefing
         Row(
           children: [
             Expanded(
@@ -548,18 +543,18 @@ class _FiscalPolicyViewState extends ConsumerState<FiscalPolicyView> {
                     color: accent,
                     borderRadius: BorderRadius.circular(15),
                   ),
-                  child: const Row(
+                  child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(
+                      const Icon(
                         CupertinoIcons.doc_richtext,
                         size: 16,
                         color: Colors.white,
                       ),
-                      SizedBox(width: 7),
+                      const SizedBox(width: 7),
                       Text(
-                        'Budget in Brief PDF',
-                        style: TextStyle(
+                        'মূল বাজেট পিডিএফ',
+                        style: GoogleFonts.notoSansBengali(
                           color: Colors.white,
                           fontWeight: FontWeight.w700,
                           fontSize: 13.5,
@@ -593,8 +588,8 @@ class _FiscalPolicyViewState extends ConsumerState<FiscalPolicyView> {
                       Icon(CupertinoIcons.sparkles, size: 16, color: emerald),
                       const SizedBox(width: 6),
                       Text(
-                        'AI Briefing',
-                        style: TextStyle(
+                        'এআই (AI) সারসংক্ষেপ',
+                        style: GoogleFonts.notoSansBengali(
                           color: emerald,
                           fontWeight: FontWeight.w700,
                           fontSize: 13.5,
@@ -610,8 +605,535 @@ class _FiscalPolicyViewState extends ConsumerState<FiscalPolicyView> {
       ],
     );
   }
+}
 
-  int mathMaxOne(int v) => v < 1 ? 1 : v;
+class _RevenueExpenditureYoyCard extends StatelessWidget {
+  const _RevenueExpenditureYoyCard({
+    required this.budget,
+    required this.prevBudget,
+    required this.formatCrore,
+  });
+
+  final FiscalPolicyBudget budget;
+  final FiscalPolicyBudget prevBudget;
+  final String Function(double) formatCrore;
+
+  String _deltaBadge(double current, double prev) {
+    if (prev <= 0 || budget.fyKey == prevBudget.fyKey) return 'লক্ষ্যমাত্রা';
+    final pct = ((current - prev) / prev) * 100;
+    final sign = pct >= 0 ? '+' : '';
+    return '$sign${pct.toStringAsFixed(1)}% YoY';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final brightness = Theme.of(context).brightness;
+    final isDark = brightness == Brightness.dark;
+    final emerald = AppColors.brandEmerald(brightness);
+    final accent = AppColors.accent(brightness);
+    final amber = AppColors.warning(brightness);
+    final indigo =
+        isDark ? AppColors.systemIndigoDark : AppColors.systemIndigoLight;
+
+    final is27 = budget.fyKey != 'fy_2025_26';
+    final adpCrore = is27 ? 230000.0 : 265000.0;
+    final operatingCrore = budget.totalBudgetCrore - adpCrore;
+    final maxScale = math.max(budget.totalBudgetCrore, prevBudget.totalBudgetCrore);
+
+    final rows = [
+      (
+        label: 'মোট বাজেট ব্যয়',
+        val: budget.totalBudgetCrore,
+        badge: _deltaBadge(budget.totalBudgetCrore, prevBudget.totalBudgetCrore),
+        color: indigo,
+      ),
+      (
+        label: 'পরিচালন ব্যয় (Operating)',
+        val: operatingCrore,
+        badge: '৬৭%–৭১% অংশ',
+        color: accent,
+      ),
+      (
+        label: 'উন্নয়ন ব্যয় (ADP)',
+        val: adpCrore,
+        badge: _deltaBadge(adpCrore, is27 ? 265000 : 230000),
+        color: amber,
+      ),
+      (
+        label: 'মোট রাজস্ব (NBR + কর-বহির্ভূত)',
+        val: budget.revenueTargetCrore,
+        badge: _deltaBadge(
+          budget.revenueTargetCrore,
+          prevBudget.revenueTargetCrore,
+        ),
+        color: emerald,
+      ),
+    ];
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.card(brightness),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: AppColors.border(brightness), width: 0.8),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'আয় বনাম ব্যয় তুলনা (${budget.label})',
+                  style: GoogleFonts.notoSansBengali(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textPrimary(brightness),
+                  ),
+                ),
+              ),
+              Text(
+                'NBR: ${formatCrore(budget.nbrRevenueCrore)}',
+                style: GoogleFonts.notoSansBengali(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w700,
+                  color: emerald,
+                ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          for (int i = 0; i < rows.length; i++) ...[
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    rows[i].label,
+                    style: GoogleFonts.notoSansBengali(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textPrimary(brightness),
+                    ),
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: rows[i].color.withValues(alpha: isDark ? 0.22 : 0.11),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    rows[i].badge,
+                    style: GoogleFonts.notoSansBengali(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      color: rows[i].color,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  formatCrore(rows[i].val),
+                  style: GoogleFonts.notoSansBengali(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary(brightness),
+                  ).copyWith(
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 5),
+            TweenAnimationBuilder<double>(
+              tween: Tween<double>(
+                begin: 0,
+                end: (rows[i].val / maxScale).clamp(0.08, 1.0),
+              ),
+              duration: const Duration(milliseconds: 620),
+              curve: Curves.easeOutCubic,
+              builder: (context, ratio, _) => ClipRRect(
+                borderRadius: BorderRadius.circular(999),
+                child: LinearProgressIndicator(
+                  value: ratio,
+                  minHeight: 7,
+                  backgroundColor: AppColors.neutralFill(brightness),
+                  valueColor: AlwaysStoppedAnimation<Color>(rows[i].color),
+                ),
+              ),
+            ),
+            if (i < rows.length - 1) const SizedBox(height: 10),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _SectoralAllocationsCard extends StatelessWidget {
+  const _SectoralAllocationsCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final brightness = Theme.of(context).brightness;
+    final emerald = AppColors.brandEmerald(brightness);
+    final accent = AppColors.accent(brightness);
+    final amber = AppColors.warning(brightness);
+    final isDark = brightness == Brightness.dark;
+    final indigo =
+        isDark ? AppColors.systemIndigoDark : AppColors.systemIndigoLight;
+
+    final sectors = [
+      (name: 'সামাজিক নিরাপত্তা (Social Safety Net)', pct: 16.3, color: emerald),
+      (name: 'শিক্ষা ও প্রযুক্তি', pct: 14.2, color: accent),
+      (name: 'পরিবহন ও অবকাঠামো', pct: 10.8, color: indigo),
+      (name: 'বিদ্যুৎ ও জ্বালানি', pct: 6.1, color: amber),
+      (name: 'কৃষি ও পল্লী উন্নয়ন', pct: 5.9, color: emerald),
+      (name: 'স্বাস্থ্যসেবা ও পরিবার কল্যাণ', pct: 5.4, color: accent),
+    ];
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.card(brightness),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: AppColors.border(brightness), width: 0.8),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'খাতভিত্তিক বরাদ্দ (শীর্ষ খাতসমূহ)',
+            style: GoogleFonts.notoSansBengali(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w800,
+              color: AppColors.textPrimary(brightness),
+            ),
+          ),
+          const SizedBox(height: 12),
+          for (int i = 0; i < sectors.length; i++) ...[
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    sectors[i].name,
+                    style: GoogleFonts.notoSansBengali(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textPrimary(brightness),
+                    ),
+                  ),
+                ),
+                Text(
+                  '${sectors[i].pct.toStringAsFixed(1)}%',
+                  style: AppTextStyles.caption(brightness).copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: sectors[i].color,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            TweenAnimationBuilder<double>(
+              tween: Tween<double>(
+                begin: 0,
+                end: (sectors[i].pct / 20.0).clamp(0.1, 1.0),
+              ),
+              duration: const Duration(milliseconds: 580),
+              curve: Curves.easeOutCubic,
+              builder: (context, ratio, _) => ClipRRect(
+                borderRadius: BorderRadius.circular(999),
+                child: LinearProgressIndicator(
+                  value: ratio,
+                  minHeight: 5.5,
+                  backgroundColor: AppColors.neutralFill(brightness),
+                  valueColor: AlwaysStoppedAnimation<Color>(sectors[i].color),
+                ),
+              ),
+            ),
+            if (i < sectors.length - 1) const SizedBox(height: 9),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _DeficitBorrowingYoyCard extends StatelessWidget {
+  const _DeficitBorrowingYoyCard({
+    required this.budget,
+    required this.prevBudget,
+    required this.formatCrore,
+  });
+
+  final FiscalPolicyBudget budget;
+  final FiscalPolicyBudget prevBudget;
+  final String Function(double) formatCrore;
+
+  @override
+  Widget build(BuildContext context) {
+    final brightness = Theme.of(context).brightness;
+    final emerald = AppColors.brandEmerald(brightness);
+    final accent = AppColors.accent(brightness);
+    final amber = AppColors.warning(brightness);
+
+    final items = [
+      (
+        title: 'ব্যাংক ঋণ (Bank Borrowing)',
+        curr: budget.bankBorrowingCrore,
+        prev: prevBudget.bankBorrowingCrore,
+        color: accent,
+      ),
+      (
+        title: 'সঞ্চয়পত্র ও নন-ব্যাংক ঋণ',
+        curr: budget.nonBankBorrowingCrore,
+        prev: prevBudget.nonBankBorrowingCrore,
+        color: amber,
+      ),
+      (
+        title: 'বৈদেশিক ঋণ ও সহায়তা',
+        curr: budget.foreignBorrowingCrore,
+        prev: prevBudget.foreignBorrowingCrore,
+        color: emerald,
+      ),
+    ];
+
+    final maxVal = math.max(
+      145000.0,
+      math.max(budget.bankBorrowingCrore, prevBudget.bankBorrowingCrore),
+    );
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.card(brightness),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: AppColors.border(brightness), width: 0.8),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'ঘাটতি ও ব্যাংক ঋণ তুলনা (YoY)',
+                  style: GoogleFonts.notoSansBengali(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textPrimary(brightness),
+                  ),
+                ),
+              ),
+              Text(
+                '${budget.label} বনাম ${prevBudget.label}',
+                style: GoogleFonts.notoSansBengali(
+                  fontSize: 10.5,
+                  color: AppColors.textSecondary(brightness),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          for (int i = 0; i < items.length; i++) ...[
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    items[i].title,
+                    style: GoogleFonts.notoSansBengali(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary(brightness),
+                    ),
+                  ),
+                ),
+                Text(
+                  formatCrore(items[i].curr),
+                  style: GoogleFonts.notoSansBengali(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                    color: items[i].color,
+                  ).copyWith(
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 5),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(999),
+              child: LinearProgressIndicator(
+                value: (items[i].curr / maxVal).clamp(0.06, 1.0),
+                minHeight: 6,
+                backgroundColor: AppColors.neutralFill(brightness),
+                valueColor: AlwaysStoppedAnimation<Color>(items[i].color),
+              ),
+            ),
+            if (budget.fyKey != prevBudget.fyKey) ...[
+              const SizedBox(height: 3),
+              Row(
+                children: [
+                  Expanded(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(999),
+                      child: LinearProgressIndicator(
+                        value: (items[i].prev / maxVal).clamp(0.06, 1.0),
+                        minHeight: 4,
+                        backgroundColor: Colors.transparent,
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          AppColors.textTertiary(brightness),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    'পূর্বের অর্থবছর: ${formatCrore(items[i].prev)}',
+                    style: GoogleFonts.notoSansBengali(
+                      fontSize: 10,
+                      color: AppColors.textSecondary(brightness),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+            if (i < items.length - 1) const SizedBox(height: 11),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _TaxExciseQuickTable extends StatelessWidget {
+  const _TaxExciseQuickTable({required this.isFY27});
+
+  final bool isFY27;
+
+  @override
+  Widget build(BuildContext context) {
+    final brightness = Theme.of(context).brightness;
+    final emerald = AppColors.brandEmerald(brightness);
+    final accent = AppColors.accent(brightness);
+
+    final taxLimits = [
+      ('সাধারণ করদাতা', isFY27 ? '৳৩,৭৫,০০০' : '৳৩,৫০,০০০'),
+      ('নারী ও ৬৫+ প্রবীণ নাগরিক', isFY27 ? '৳৪,২৫,০০০' : '৳৪,০০,০০০'),
+      ('প্রতিবন্ধী ও গেজেটভুক্ত মুক্তিযোদ্ধা', '৳৫,০০,০০০'),
+    ];
+
+    const exciseSlabs = [
+      ('৳১ লক্ষ পর্যন্ত', '৳০ (মওকুফ)'),
+      ('৳১ লক্ষ – ৳৫ লক্ষ', '৳১৫০'),
+      ('৳৫ লক্ষ – ৳১০ লক্ষ', '৳৫০০'),
+      ('৳১০ লক্ষ – ৳১ কোটি', '৳৩,০০০'),
+      ('৳১ কোটি – ৳৫ কোটি', '৳১৫,০০০'),
+      ('৳৫ কোটির উপরে', '৳৫০,০০০'),
+    ];
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.card(brightness),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: AppColors.border(brightness), width: 0.8),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'করমুক্ত সীমা ও ব্যাংক আবগারি শুল্ক টেবিল',
+            style: GoogleFonts.notoSansBengali(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w800,
+              color: AppColors.textPrimary(brightness),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            'ব্যক্তিগত করমুক্ত আয়সীমা',
+            style: GoogleFonts.notoSansBengali(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+              color: emerald,
+            ),
+          ),
+          const SizedBox(height: 6),
+          for (final (cat, val) in taxLimits)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      cat,
+                      style: GoogleFonts.notoSansBengali(
+                        fontSize: 12,
+                        color: AppColors.textPrimary(brightness),
+                      ),
+                    ),
+                  ),
+                  Text(
+                    val,
+                    style: GoogleFonts.notoSansBengali(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: emerald,
+                    ).copyWith(
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 10),
+          Divider(height: 1, color: AppColors.border(brightness)),
+          const SizedBox(height: 10),
+          Text(
+            'ব্যাংক হিসাবের আবগারি শুল্ক (বছরে সর্বোচ্চ স্থিতি অনুযায়ী)',
+            style: GoogleFonts.notoSansBengali(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+              color: accent,
+            ),
+          ),
+          const SizedBox(height: 6),
+          for (final (slab, fee) in exciseSlabs)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3.5),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      slab,
+                      style: GoogleFonts.notoSansBengali(
+                        fontSize: 12,
+                        color: AppColors.textPrimary(brightness),
+                      ),
+                    ),
+                  ),
+                  Text(
+                    fee,
+                    style: GoogleFonts.notoSansBengali(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: accent,
+                    ).copyWith(
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 class _AnimatedBudgetStat extends StatelessWidget {
@@ -637,7 +1159,10 @@ class _AnimatedBudgetStat extends StatelessWidget {
           label,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: AppTextStyles.caption(brightness).copyWith(fontSize: 10.5),
+          style: GoogleFonts.notoSansBengali(
+            fontSize: 11,
+            color: AppColors.textSecondary(brightness),
+          ),
         ),
         const SizedBox(height: 3),
         TweenAnimationBuilder<double>(
@@ -649,9 +1174,11 @@ class _AnimatedBudgetStat extends StatelessWidget {
             alignment: Alignment.centerLeft,
             child: Text(
               formatter(val),
-              style: AppTextStyles.headline(brightness).copyWith(
-                fontSize: 14.5,
+              style: GoogleFonts.notoSansBengali(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w700,
                 color: color,
+              ).copyWith(
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
@@ -665,17 +1192,26 @@ class _AnimatedBudgetStat extends StatelessWidget {
 class _FiscalHighlightAccordion extends StatelessWidget {
   const _FiscalHighlightAccordion({
     required this.item,
-    required this.lang,
     required this.isExpanded,
     required this.onToggle,
     required this.onInspect,
   });
 
   final FiscalHighlightItem item;
-  final PolicyLanguage lang;
   final bool isExpanded;
   final VoidCallback onToggle;
   final VoidCallback onInspect;
+
+  String _bnBadge(String key) {
+    return switch (key) {
+      'income_tax' => 'ব্যক্তিগত কর',
+      'excise_duty' => 'ব্যাংক শুল্ক',
+      'deposit_tax' => 'সঞ্চয় কর',
+      'corp_tax' => 'ব্যাংক ও CFO',
+      'adp_subsidy' => 'বাজেট বরাদ্দ',
+      _ => 'নীতি তথ্য',
+    };
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -683,7 +1219,6 @@ class _FiscalHighlightAccordion extends StatelessWidget {
     final isDark = brightness == Brightness.dark;
     final accent = AppColors.accent(brightness);
     final emerald = AppColors.brandEmerald(brightness);
-    final isBn = lang == PolicyLanguage.bangla;
 
     return Container(
       decoration: BoxDecoration(
@@ -703,7 +1238,7 @@ class _FiscalHighlightAccordion extends StatelessWidget {
                 children: [
                   Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 7.5,
+                      horizontal: 8,
                       vertical: 3,
                     ),
                     decoration: BoxDecoration(
@@ -711,9 +1246,10 @@ class _FiscalHighlightAccordion extends StatelessWidget {
                       borderRadius: BorderRadius.circular(7),
                     ),
                     child: Text(
-                      item.badgeLabel,
-                      style: AppTextStyles.categoryTag(brightness).copyWith(
-                        fontSize: 9,
+                      _bnBadge(item.key),
+                      style: GoogleFonts.notoSansBengali(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
                         color: emerald,
                       ),
                     ),
@@ -739,16 +1275,13 @@ class _FiscalHighlightAccordion extends StatelessWidget {
               ),
               const SizedBox(height: 6),
               Text(
-                isBn ? item.titleBn : item.titleEn,
-                style: isBn
-                    ? GoogleFonts.notoSansBengali(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textPrimary(brightness),
-                      )
-                    : AppTextStyles.headline(brightness).copyWith(
-                        fontSize: 14.5,
-                      ),
+                item.titleBn,
+                style: GoogleFonts.notoSansBengali(
+                  fontSize: 14.5,
+                  height: 1.4,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary(brightness),
+                ),
               ),
               AnimatedSize(
                 duration: const Duration(milliseconds: 220),
@@ -761,18 +1294,12 @@ class _FiscalHighlightAccordion extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              isBn ? item.citizenBn : item.citizenEn,
-                              style: isBn
-                                  ? GoogleFonts.notoSansBengali(
-                                      fontSize: 13,
-                                      height: 1.48,
-                                      color: AppColors.textPrimary(brightness),
-                                    )
-                                  : AppTextStyles.caption(brightness).copyWith(
-                                      fontSize: 12.5,
-                                      color: AppColors.textPrimary(brightness),
-                                      height: 1.4,
-                                    ),
+                              item.citizenBn,
+                              style: GoogleFonts.notoSansBengali(
+                                fontSize: 13,
+                                height: 1.5,
+                                color: AppColors.textPrimary(brightness),
+                              ),
                             ),
                             if (item.slabs.isNotEmpty) ...[
                               const SizedBox(height: 8),
@@ -804,11 +1331,8 @@ class _FiscalHighlightAccordion extends StatelessWidget {
                               borderRadius: BorderRadius.circular(999),
                               onPressed: onInspect,
                               child: Text(
-                                isBn
-                                    ? 'নাগরিক ও অর্থনীতিবিদ বিশ্লেষণ >'
-                                    : 'Citizen & Economist View >',
-                                style: AppTextStyles.caption(brightness)
-                                    .copyWith(
+                                'নাগরিক ও অর্থনীতিবিদ বিশ্লেষণ >',
+                                style: GoogleFonts.notoSansBengali(
                                   color: accent,
                                   fontWeight: FontWeight.w700,
                                   fontSize: 11.5,

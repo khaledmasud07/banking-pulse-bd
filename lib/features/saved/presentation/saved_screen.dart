@@ -200,7 +200,15 @@ class _SavedScreenState extends ConsumerState<SavedScreen>
             ),
           ),
 
-          // Grouped iOS Menu: Bookmarks, Bank Holiday Calendar & Share App
+          // 1. Highlighted Creator Profile Card at very top under More header
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
+            sliver: SliverToBoxAdapter(
+              child: _CreatorDetailsCard(brightness: brightness),
+            ),
+          ),
+
+          // 2. Library & Utilities: Bookmarks, Bank Holiday Calendar & Share App
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
             sliver: SliverToBoxAdapter(
@@ -333,15 +341,13 @@ class _SavedScreenState extends ConsumerState<SavedScreen>
             ),
           ),
 
-          // Elevated Creator Card + Suggestion / Complaint Box + Footer
+          // 4. Suggestion / Complaint Box + App Version & Data Source Footer
           SliverPadding(
             padding: EdgeInsets.fromLTRB(16, 0, 16, bottomSpace),
             sliver: SliverToBoxAdapter(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _CreatorDetailsCard(brightness: brightness),
-                  const SizedBox(height: 14),
                   _FeedbackBoxCard(
                     brightness: brightness,
                     controller: _feedbackController,

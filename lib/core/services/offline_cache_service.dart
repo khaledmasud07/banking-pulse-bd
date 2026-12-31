@@ -23,9 +23,23 @@ class OfflineCacheService {
 
   static const Map<String, String> browserHeaders = {
     'User-Agent':
-        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-    'Accept': 'application/pdf,*/*',
+        'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
+    'Accept': 'application/pdf,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+    'Accept-Language': 'en-US,en;q=0.9,bn;q=0.8',
   };
+
+  /// Returns clean browser headers with appropriate `Referer` so BB/MoF WAFs
+  /// allow direct PDF streaming without triggering F5 ASM rejections.
+  static Map<String, String> headersForUrl(String url) {
+    final lower = url.toLowerCase();
+    final referer = (lower.contains('mof.gov.bd') || lower.contains('oraclecloud'))
+        ? 'https://mof.gov.bd/'
+        : 'https://www.bb.org.bd/';
+    return {
+      ...browserHeaders,
+      'Referer': referer,
+    };
+  }
 
   /// Percent-encodes spaces and unsafe characters in BB PDF URLs without
   /// double-encoding existing `%XX` sequences.
@@ -173,7 +187,7 @@ class OfflineCacheService {
       if (effectiveUrl != null && effectiveUrl.startsWith('http')) {
         try {
           final request = http.Request('GET', Uri.parse(effectiveUrl))
-            ..headers.addAll(browserHeaders)
+            ..headers.addAll(headersForUrl(effectiveUrl))
             ..followRedirects = true
             ..maxRedirects = 5;
           final streamed = await _client

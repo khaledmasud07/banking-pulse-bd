@@ -1039,16 +1039,38 @@ void main() {
           )
           .first;
 
-      await tester.scrollUntilVisible(
-        find.text('Md. Khaled Masud'),
-        300,
-        scrollable: savedScrollable,
-      );
+      // Creator Profile Card is immediately visible at the top of More tab
       expect(find.byType(Image), findsWidgets);
       expect(find.text('ABOUT CREATOR'), findsOneWidget);
       expect(find.text('Md. Khaled Masud'), findsOneWidget);
       expect(find.text('Assistant Director'), findsOneWidget);
       expect(find.text('Bangladesh Bank'), findsOneWidget);
+
+      final creatorTop = tester.getTopLeft(find.text('ABOUT CREATOR')).dy;
+      final bookmarksTop = tester.getTopLeft(find.text('Bookmarks')).dy;
+      expect(creatorTop, lessThan(bookmarksTop));
+
+      expect(find.text('Share App with Colleagues'), findsOneWidget);
+      await tester.tap(find.text('Bank Holiday Calendar'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('NEXT UPCOMING HOLIDAY'), findsOneWidget);
+      expect(find.text('Upcoming'), findsOneWidget);
+      expect(find.text('National'), findsOneWidget);
+      expect(find.text('Religious'), findsOneWidget);
+      expect(find.text('Long Weekend!'), findsWidgets);
+      await tester.tap(find.byIcon(CupertinoIcons.back));
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        find.text('OFFICIAL PORTALS'),
+        300,
+        scrollable: savedScrollable,
+      );
+      expect(find.text('Bangladesh Bank Website'), findsOneWidget);
+      expect(find.text('CIB Online Portal'), findsOneWidget);
+      expect(find.text('Online Foreign Exchange (FX)'), findsOneWidget);
+      expect(find.text('Daily Rate of Exchange'), findsOneWidget);
 
       await tester.scrollUntilVisible(
         find.text('SUGGESTION / COMPLAINT BOX'),
@@ -1065,39 +1087,11 @@ void main() {
         scrollable: savedScrollable,
       );
       expect(find.textContaining('Data Source: bb.org.bd'), findsOneWidget);
-
-      // Scroll back up to test Official Portals, Share, and Bank Holiday Calendar
-      await tester.scrollUntilVisible(
-        find.text('OFFICIAL PORTALS'),
-        -300,
-        scrollable: savedScrollable,
-      );
-      expect(find.text('Bangladesh Bank Website'), findsOneWidget);
-      expect(find.text('CIB Online Portal'), findsOneWidget);
-      expect(find.text('Online Foreign Exchange (FX)'), findsOneWidget);
-      expect(find.text('Daily Rate of Exchange'), findsOneWidget);
-
-      await tester.scrollUntilVisible(
-        find.text('Bank Holiday Calendar'),
-        -300,
-        scrollable: savedScrollable,
-      );
-      expect(find.text('Share App with Colleagues'), findsOneWidget);
-      await tester.tap(find.text('Bank Holiday Calendar'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('NEXT UPCOMING HOLIDAY'), findsOneWidget);
-      expect(find.text('Upcoming'), findsOneWidget);
-      expect(find.text('National'), findsOneWidget);
-      expect(find.text('Religious'), findsOneWidget);
-      expect(find.text('Long Weekend!'), findsWidgets);
-      await tester.tap(find.byIcon(CupertinoIcons.back));
-      await tester.pumpAndSettle();
     },
   );
 
   testWidgets(
-    'Monetary & Fiscal tab renders BB MPS and MoF Fiscal Policy sub-views interactively',
+    'Monetary & Fiscal tab renders 100% Bangla BB MPS, MoF YoY dashboards & comparison tables without English toggle',
     (WidgetTester tester) async {
       await tester.pumpWidget(const ProviderScope(child: BankingPulseApp()));
       await tester.pumpAndSettle();
@@ -1106,13 +1100,26 @@ void main() {
       await tester.tap(find.text('Monetary\n& Fiscal'));
       await tester.pumpAndSettle();
 
-      expect(find.text('MONETARY POLICY STATEMENT'), findsOneWidget);
+      expect(find.text('বাংলাদেশ ব্যাংক মুদ্রানীতি (MPS)'), findsOneWidget);
       expect(find.text('Monetary Policy (BB)'), findsOneWidget);
       expect(find.text('Fiscal Policy (MoF)'), findsOneWidget);
       expect(find.text('H1 FY27'), findsOneWidget);
       expect(find.text('CRR'), findsOneWidget);
       expect(find.text('SLR'), findsOneWidget);
       expect(find.text('Bank Rate'), findsOneWidget);
+      expect(find.text('English'), findsNothing);
+
+      // Tap corridor card -> opens 100% Bangla dual-audience insight sheet
+      await tester.tap(find.text('সুদহার করিডোর (SDF — Repo — SLF)'));
+      await tester.pumpAndSettle();
+      expect(find.text('সাধারণ মানুষের জন্য'), findsOneWidget);
+      expect(
+        find.text('অর্থনীতিবিদ ও ব্যাংকারদের বিশ্লেষণ'),
+        findsOneWidget,
+      );
+      expect(find.text('English'), findsNothing);
+      await tester.tap(find.byIcon(CupertinoIcons.xmark));
+      await tester.pumpAndSettle();
 
       // Open MPS Cycle dropdown and verify prior cycles exist
       await tester.tap(find.text('H1 FY27'));
@@ -1127,11 +1134,20 @@ void main() {
       await tester.tap(find.text('Fiscal Policy (MoF)'));
       await tester.pumpAndSettle();
 
-      expect(find.text('NATIONAL BUDGET · MINISTRY OF FINANCE'), findsOneWidget);
+      expect(find.text('জাতীয় বাজেট · অর্থ মন্ত্রণালয় (MoF)'), findsOneWidget);
       expect(find.text('FY 2026–27'), findsOneWidget);
+      expect(find.text('আয় বনাম ব্যয় তুলনা (FY 2026–27)'), findsOneWidget);
+      expect(find.text('খাতভিত্তিক বরাদ্দ (শীর্ষ খাতসমূহ)'), findsOneWidget);
+      expect(find.text('ঘাটতি ও ব্যাংক ঋণ তুলনা (YoY)'), findsOneWidget);
+      expect(
+        find.text('করমুক্ত সীমা ও ব্যাংক আবগারি শুল্ক টেবিল'),
+        findsOneWidget,
+      );
+      expect(find.text('English'), findsNothing);
+
       await tester.tap(find.text('FY 2026–27'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('FY 2025–26'), findsOneWidget);
+      expect(find.text('FY 2025–26 (জুলাই ২০২৫ – জুন ২০২৬)'), findsOneWidget);
     },
   );
 

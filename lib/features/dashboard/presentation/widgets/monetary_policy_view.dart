@@ -16,8 +16,8 @@ import '../../models/policy_models.dart';
 import '../../providers/dashboard_provider.dart';
 import 'policy_dual_insight_sheet.dart';
 
-/// Detailed Monetary Policy (BB) view with cycle switcher, corridor visualizer,
-/// 6 target-vs-actual animated gauges, expandable directives, and PDF/AI tools.
+/// 100% Bangla Monetary Policy (BB) view with cycle switcher, corridor
+/// visualizer, 6 target-vs-actual gauges, expandable directives, and PDF/AI.
 class MonetaryPolicyView extends ConsumerStatefulWidget {
   const MonetaryPolicyView({super.key});
 
@@ -28,17 +28,31 @@ class MonetaryPolicyView extends ConsumerStatefulWidget {
 class _MonetaryPolicyViewState extends ConsumerState<MonetaryPolicyView> {
   final Set<String> _expandedDirectives = {'fx'};
 
+  String _bnCycleMonths(MonetaryPolicyStatement mps) {
+    final lower = mps.periodMonths.toLowerCase();
+    if (lower.contains('jul') && lower.contains('2026')) {
+      return 'জুলাই–ডিসেম্বর ২০২৬';
+    }
+    if (lower.contains('jan') && lower.contains('2026')) {
+      return 'জানুয়ারি–জুন ২০২৬';
+    }
+    if (lower.contains('jul') && lower.contains('2025')) {
+      return 'জুলাই–ডিসেম্বর ২০২৫';
+    }
+    return mps.periodMonths;
+  }
+
   CircularModel _asMpsCircular(MonetaryPolicyStatement mps) {
     return CircularModel(
-      id: 'mps_${mps.cycleKey}',
-      circularNumber: 'BB MPS · ${mps.label}',
+      id: 'mps_${mps.cycleKey}_v2',
+      circularNumber: 'বাংলাদেশ ব্যাংক MPS · ${mps.label}',
       department: BbDepartment.brpd,
-      title: 'Monetary Policy Statement (${mps.periodMonths})',
+      title: 'মুদ্রানীতি বিবৃতি (MPS) — ${_bnCycleMonths(mps)}',
       summary:
-          'Bangladesh Bank ${mps.label} (${mps.periodMonths}) sets Policy Rate (Repo) at ${mps.repoRate.toStringAsFixed(2)}%, SDF ${mps.sdfRate.toStringAsFixed(2)}%, and SLF ${mps.slfRate.toStringAsFixed(2)}%.',
+          'বাংলাদেশ ব্যাংকের ${mps.label} মুদ্রানীতিতে নীতি সুদহার (Repo) ${mps.repoRate.toStringAsFixed(2)}%, SDF ${mps.sdfRate.toStringAsFixed(2)}% এবং SLF ${mps.slfRate.toStringAsFixed(2)}% নির্ধারণ করা হয়েছে।',
       keyHighlights: [
         for (final t in mps.targets.take(4))
-          '${t.titleEn}: ${t.actual.toStringAsFixed(2)}% vs ${t.target.toStringAsFixed(2)}% target',
+          '${t.titleBn}: অর্জন ${t.actual.toStringAsFixed(2)}% (লক্ষ্য ${t.target.toStringAsFixed(2)}%)',
       ],
       issueDate: DateTime(2026, 7, 27),
       effectiveDate: DateTime(2026, 7, 27),
@@ -56,8 +70,9 @@ class _MonetaryPolicyViewState extends ConsumerState<MonetaryPolicyView> {
     } else {
       pushPortalWebView(
         context,
-        title: 'BB MPS (${mps.label})',
-        url: url ?? 'https://www.bb.org.bd/en/index.php/monetarypolicy/mps',
+        title: 'বাংলাদেশ ব্যাংক MPS (${mps.label})',
+        url: url ??
+            'https://www.bb.org.bd/en/index.php/monetaryactivity/monetarypolicy',
       );
     }
   }
@@ -72,8 +87,6 @@ class _MonetaryPolicyViewState extends ConsumerState<MonetaryPolicyView> {
 
     final statements = ref.watch(monetaryPoliciesProvider);
     final selectedKey = ref.watch(selectedMpsCycleKeyProvider);
-    final lang = ref.watch(policyLanguageProvider);
-    final isBn = lang == PolicyLanguage.bangla;
 
     final mps = statements.firstWhere(
       (s) => s.cycleKey == selectedKey,
@@ -88,7 +101,7 @@ class _MonetaryPolicyViewState extends ConsumerState<MonetaryPolicyView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // 1. Period Header + Cycle Switcher + বাংলা/English Toggle
+        // 1. Period Header + Cycle Switcher (100% বাংলা)
         GlassContainer(
           borderRadius: BorderRadius.circular(20),
           blurSigma: 20,
@@ -97,112 +110,87 @@ class _MonetaryPolicyViewState extends ConsumerState<MonetaryPolicyView> {
               isDark ? const Color(0xCC151B20) : const Color(0xEBFFFFFF),
           borderColor: AppColors.border(brightness),
           shadows: const [],
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: Row(
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'MONETARY POLICY STATEMENT',
-                          style: AppTextStyles.categoryTag(brightness).copyWith(
-                            color: emerald,
-                            fontSize: 10,
-                          ),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          '${mps.label} · ${mps.periodMonths}',
-                          style: AppTextStyles.headline(brightness).copyWith(
-                            fontSize: 16.5,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          'Published: ${mps.publishedDate}',
-                          style: AppTextStyles.caption(brightness).copyWith(
-                            color: AppColors.textSecondary(brightness),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  PopupMenuButton<String>(
-                    initialValue: mps.cycleKey,
-                    onSelected: (key) {
-                      AppHaptics.selection();
-                      ref.read(selectedMpsCycleKeyProvider.notifier).select(key);
-                    },
-                    itemBuilder: (_) => [
-                      for (final item in statements)
-                        PopupMenuItem<String>(
-                          value: item.cycleKey,
-                          child: Text('${item.label} (${item.periodMonths})'),
-                        ),
-                    ],
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 11,
-                        vertical: 7,
-                      ),
-                      decoration: BoxDecoration(
-                        color: accent.withValues(alpha: isDark ? 0.22 : 0.11),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: accent.withValues(alpha: 0.35),
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            mps.label,
-                            style: AppTextStyles.caption(brightness).copyWith(
-                              fontWeight: FontWeight.w700,
-                              color: accent,
-                            ),
-                          ),
-                          const SizedBox(width: 4),
-                          Icon(
-                            CupertinoIcons.chevron_down,
-                            size: 13,
-                            color: accent,
-                          ),
-                        ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'বাংলাদেশ ব্যাংক মুদ্রানীতি (MPS)',
+                      style: GoogleFonts.notoSansBengali(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: emerald,
                       ),
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 3),
+                    Text(
+                      '${mps.label} · ${_bnCycleMonths(mps)}',
+                      style: GoogleFonts.notoSansBengali(
+                        fontSize: 16.5,
+                        height: 1.35,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary(brightness),
+                      ).copyWith(
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      'প্রকাশের তারিখ: ${mps.publishedDate} · সংকোচনমূলক ও স্থিতিশীল অবস্থান',
+                      style: GoogleFonts.notoSansBengali(
+                        fontSize: 11.5,
+                        color: AppColors.textSecondary(brightness),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
-                child: CupertinoSlidingSegmentedControl<PolicyLanguage>(
-                  groupValue: lang,
-                  thumbColor: isDark ? const Color(0xFF3A3A3C) : Colors.white,
-                  backgroundColor: AppColors.neutralFill(brightness),
-                  onValueChanged: (next) {
-                    if (next == null) return;
-                    AppHaptics.selection();
-                    ref.read(policyLanguageProvider.notifier).select(next);
-                  },
-                  children: {
-                    for (final l in PolicyLanguage.values)
-                      l: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 6),
-                        child: Text(
-                          l.label,
-                          style: AppTextStyles.caption(brightness).copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.textPrimary(brightness),
-                          ),
+              const SizedBox(width: 8),
+              PopupMenuButton<String>(
+                initialValue: mps.cycleKey,
+                onSelected: (key) {
+                  AppHaptics.selection();
+                  ref.read(selectedMpsCycleKeyProvider.notifier).select(key);
+                },
+                itemBuilder: (_) => [
+                  for (final item in statements)
+                    PopupMenuItem<String>(
+                      value: item.cycleKey,
+                      child: Text('${item.label} (${_bnCycleMonths(item)})'),
+                    ),
+                ],
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 11,
+                    vertical: 7,
+                  ),
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: isDark ? 0.22 : 0.11),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: accent.withValues(alpha: 0.35),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        mps.label,
+                        style: AppTextStyles.caption(brightness).copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: accent,
                         ),
                       ),
-                  },
+                      const SizedBox(width: 4),
+                      Icon(
+                        CupertinoIcons.chevron_down,
+                        size: 13,
+                        color: accent,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ],
@@ -215,21 +203,18 @@ class _MonetaryPolicyViewState extends ConsumerState<MonetaryPolicyView> {
         BouncingTap(
           onTap: () => showPolicyDualInsightSheet(
             context,
-            initialLanguage: lang,
             insight: PolicyDualInsight(
-              titleBn: 'নীতি সুদহার ও তারল্য করিডোর',
+              titleBn: 'নীতি সুদহার ও তারল্য করিডোর (Repo / SDF / SLF)',
               titleEn: 'Policy Rate (Repo) & Rate Corridor',
               valueDisplay:
-                  'Repo ${mps.repoRate.toStringAsFixed(2)}% · Spread ${mps.corridorSpreadBps} bps',
-              badgeLabel: 'BB Monetary Policy',
+                  'Repo ${mps.repoRate.toStringAsFixed(2)}% · কল মানি ${mps.callMoneyRate.toStringAsFixed(2)}%',
+              badgeLabel: 'বাংলাদেশ ব্যাংক মুদ্রানীতি',
               citizenBn:
-                  'নীতি সুদহার ১০% থাকায় ব্যাংক ঋণের সুদ ও এফডিআর/সঞ্চয়ী সুদের হার উচ্চ পর্যায়ে রয়েছে; মূল্যস্ফীতি কমলে সুদ ধীরে ধীরে কমতে পারে।',
-              citizenEn:
-                  'With the 10.00% policy rate active, bank loan EMIs and deposit rates stay elevated until inflation cools sustainably.',
+                  'নীতি সুদহার ${mps.repoRate.toStringAsFixed(2)}% থাকায় ব্যাংক ঋণের কিস্তি (EMI) ও নতুন ঋণের সুদ কিছুটা বেশি থাকতে পারে; তবে এফডিআর ও সঞ্চয়ী আমানতে তুলনামূলক আকর্ষণীয় মুনাফা মিলছে।',
+              citizenEn: '',
               expertBn:
-                  'SDF (${mps.sdfRate.toStringAsFixed(2)}%) থেকে SLF (${mps.slfRate.toStringAsFixed(2)}%) করিডোরের ভেতর কল মানি রেট (${mps.callMoneyRate.toStringAsFixed(2)}%) অবস্থান করছে।',
-              expertEn:
-                  'Overnight Call Money (${mps.callMoneyRate.toStringAsFixed(2)}%) clears ${spreadBps >= 0 ? '+' : ''}$spreadBps bps relative to Repo inside the ${mps.corridorSpreadBps} bps corridor.',
+                  'SDF (${mps.sdfRate.toStringAsFixed(2)}%) থেকে SLF (${mps.slfRate.toStringAsFixed(2)}%) করিডোরের ভেতর কল মানি রেট ${mps.callMoneyRate.toStringAsFixed(2)}% (${spreadBps >= 0 ? '+' : ''}$spreadBps bps বনাম Repo) অবস্থানে রয়েছে।',
+              expertEn: '',
               technicalNote:
                   'CRR ${mps.crrRate.toStringAsFixed(1)}% · SLR ${mps.slrRate.toStringAsFixed(1)}% · Bank Rate ${mps.bankRate.toStringAsFixed(1)}%',
             ),
@@ -248,17 +233,21 @@ class _MonetaryPolicyViewState extends ConsumerState<MonetaryPolicyView> {
                 Row(
                   children: [
                     Text(
-                      'INTEREST RATE CORRIDOR',
-                      style: AppTextStyles.categoryTag(brightness).copyWith(
+                      'সুদহার করিডোর (SDF — Repo — SLF)',
+                      style: GoogleFonts.notoSansBengali(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
                         color: accent,
                       ),
                     ),
                     const Spacer(),
                     Text(
-                      'Spread ${mps.corridorSpreadBps} bps',
-                      style: AppTextStyles.caption(brightness).copyWith(
-                        color: emerald,
+                      'বিস্তার ${mps.corridorSpreadBps} bps',
+                      style: GoogleFonts.notoSansBengali(
+                        fontSize: 11.5,
                         fontWeight: FontWeight.w700,
+                        color: emerald,
+                      ).copyWith(
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
@@ -328,19 +317,19 @@ class _MonetaryPolicyViewState extends ConsumerState<MonetaryPolicyView> {
                 Row(
                   children: [
                     _RatePoint(
-                      label: 'SDF (Floor)',
+                      label: 'সর্বনিম্ন (SDF)',
                       value: '${mps.sdfRate.toStringAsFixed(2)}%',
                       color: emerald,
                       align: CrossAxisAlignment.start,
                     ),
                     _RatePoint(
-                      label: 'Repo (Policy)',
+                      label: 'নীতি হার (Repo)',
                       value: '${mps.repoRate.toStringAsFixed(2)}%',
                       color: accent,
                       align: CrossAxisAlignment.center,
                     ),
                     _RatePoint(
-                      label: 'SLF (Ceiling)',
+                      label: 'সর্বোচ্চ (SLF)',
                       value: '${mps.slfRate.toStringAsFixed(2)}%',
                       color: amber,
                       align: CrossAxisAlignment.end,
@@ -373,11 +362,9 @@ class _MonetaryPolicyViewState extends ConsumerState<MonetaryPolicyView> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  isBn
-                      ? 'সাধারণ মানুষ ও ব্যাংকারদের বিশ্লেষণ দেখতে ট্যাপ করুন'
-                      : 'Tap for Everyday Citizen & Banker analysis',
-                  style: AppTextStyles.caption(brightness).copyWith(
-                    fontSize: 10.5,
+                  'সাধারণ মানুষ ও ব্যাংকারদের বিশ্লেষণ দেখতে ট্যাপ করুন',
+                  style: GoogleFonts.notoSansBengali(
+                    fontSize: 11,
                     color: AppColors.textTertiary(brightness),
                   ),
                 ),
@@ -392,8 +379,10 @@ class _MonetaryPolicyViewState extends ConsumerState<MonetaryPolicyView> {
         Padding(
           padding: const EdgeInsets.only(left: 2, bottom: 8),
           child: Text(
-            'MACROECONOMIC TARGETS VS. ACTUALS',
-            style: AppTextStyles.categoryTag(brightness).copyWith(
+            'সামষ্টিক অর্থনৈতিক লক্ষ্যমাত্রা বনাম প্রকৃত অর্জন',
+            style: GoogleFonts.notoSansBengali(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
               color: AppColors.textSecondary(brightness),
             ),
           ),
@@ -401,11 +390,9 @@ class _MonetaryPolicyViewState extends ConsumerState<MonetaryPolicyView> {
         for (int i = 0; i < mps.targets.length; i++) ...[
           _TargetComparisonCard(
             target: mps.targets[i],
-            lang: lang,
             onTap: () => showPolicyDualInsightSheet(
               context,
               insight: mps.targets[i].toDualInsight(),
-              initialLanguage: lang,
             ),
           ),
           if (i < mps.targets.length - 1) const SizedBox(height: 9),
@@ -417,8 +404,10 @@ class _MonetaryPolicyViewState extends ConsumerState<MonetaryPolicyView> {
         Padding(
           padding: const EdgeInsets.only(left: 2, bottom: 8),
           child: Text(
-            'CATEGORIZED POLICY DIRECTIVES',
-            style: AppTextStyles.categoryTag(brightness).copyWith(
+            'খাতভিত্তিক নীতিমালা নির্দেশনা',
+            style: GoogleFonts.notoSansBengali(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
               color: AppColors.textSecondary(brightness),
             ),
           ),
@@ -426,7 +415,6 @@ class _MonetaryPolicyViewState extends ConsumerState<MonetaryPolicyView> {
         for (final dir in mps.directives) ...[
           _DirectiveAccordion(
             directive: dir,
-            lang: lang,
             isExpanded: _expandedDirectives.contains(dir.categoryKey),
             onToggle: () {
               AppHaptics.light();
@@ -455,18 +443,18 @@ class _MonetaryPolicyViewState extends ConsumerState<MonetaryPolicyView> {
                     color: accent,
                     borderRadius: BorderRadius.circular(15),
                   ),
-                  child: const Row(
+                  child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(
+                      const Icon(
                         CupertinoIcons.doc_richtext,
                         size: 16,
                         color: Colors.white,
                       ),
-                      SizedBox(width: 7),
+                      const SizedBox(width: 7),
                       Text(
-                        'Official MPS PDF',
-                        style: TextStyle(
+                        'মূল MPS পিডিএফ',
+                        style: GoogleFonts.notoSansBengali(
                           color: Colors.white,
                           fontWeight: FontWeight.w700,
                           fontSize: 13.5,
@@ -498,8 +486,8 @@ class _MonetaryPolicyViewState extends ConsumerState<MonetaryPolicyView> {
                       Icon(CupertinoIcons.sparkles, size: 16, color: emerald),
                       const SizedBox(width: 6),
                       Text(
-                        'AI Briefing',
-                        style: TextStyle(
+                        'এআই (AI) সারসংক্ষেপ',
+                        style: GoogleFonts.notoSansBengali(
                           color: emerald,
                           fontWeight: FontWeight.w700,
                           fontSize: 13.5,
@@ -539,7 +527,10 @@ class _RatePoint extends StatelessWidget {
         children: [
           Text(
             label,
-            style: AppTextStyles.caption(brightness).copyWith(fontSize: 10.5),
+            style: GoogleFonts.notoSansBengali(
+              fontSize: 11,
+              color: AppColors.textSecondary(brightness),
+            ),
           ),
           const SizedBox(height: 2),
           Text(
@@ -615,19 +606,16 @@ class _ReservePill extends StatelessWidget {
 class _TargetComparisonCard extends StatelessWidget {
   const _TargetComparisonCard({
     required this.target,
-    required this.lang,
     required this.onTap,
   });
 
   final MonetaryTargetMetric target;
-  final PolicyLanguage lang;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final brightness = Theme.of(context).brightness;
     final isDark = brightness == Brightness.dark;
-    final isBn = lang == PolicyLanguage.bangla;
     final emerald = AppColors.brandEmerald(brightness);
     final amber = AppColors.warning(brightness);
     final accent = AppColors.accent(brightness);
@@ -657,22 +645,18 @@ class _TargetComparisonCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    isBn ? target.titleBn : target.titleEn,
-                    style: (isBn
-                            ? GoogleFonts.notoSansBengali(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.textPrimary(brightness),
-                              )
-                            : AppTextStyles.subheadline(brightness).copyWith(
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.textPrimary(brightness),
-                              )),
+                    target.titleBn,
+                    style: GoogleFonts.notoSansBengali(
+                      fontSize: 14,
+                      height: 1.4,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary(brightness),
+                    ),
                   ),
                 ),
                 Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
+                    horizontal: 8.5,
                     vertical: 3,
                   ),
                   decoration: BoxDecoration(
@@ -680,9 +664,9 @@ class _TargetComparisonCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: Text(
-                    target.statusLabel(lang),
-                    style: AppTextStyles.caption(brightness).copyWith(
-                      fontSize: 10,
+                    target.statusLabel(PolicyLanguage.bangla),
+                    style: GoogleFonts.notoSansBengali(
+                      fontSize: 10.5,
                       fontWeight: FontWeight.w700,
                       color: badgeColor,
                     ),
@@ -740,24 +724,29 @@ class _TargetComparisonCard extends StatelessWidget {
             Row(
               children: [
                 Text(
-                  'Actual ${target.actual.toStringAsFixed(2)}%',
-                  style: AppTextStyles.caption(brightness).copyWith(
+                  'অর্জন ${target.actual.toStringAsFixed(2)}%',
+                  style: GoogleFonts.notoSansBengali(
+                    fontSize: 11.5,
                     fontWeight: FontWeight.w800,
                     color: badgeColor,
+                  ).copyWith(
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
                 Text(
-                  ' · Target ${target.target.toStringAsFixed(2)}%',
-                  style: AppTextStyles.caption(brightness).copyWith(
+                  ' · লক্ষ্যমাত্রা ${target.target.toStringAsFixed(2)}%',
+                  style: GoogleFonts.notoSansBengali(
+                    fontSize: 11.5,
+                    color: AppColors.textSecondary(brightness),
+                  ).copyWith(
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
                 const Spacer(),
                 Text(
-                  isBn ? 'বিস্তারিত >' : 'Insight >',
-                  style: AppTextStyles.caption(brightness).copyWith(
-                    fontSize: 10.5,
+                  'বিস্তারিত >',
+                  style: GoogleFonts.notoSansBengali(
+                    fontSize: 11,
                     fontWeight: FontWeight.w700,
                     color: accent,
                   ),
@@ -774,13 +763,11 @@ class _TargetComparisonCard extends StatelessWidget {
 class _DirectiveAccordion extends StatelessWidget {
   const _DirectiveAccordion({
     required this.directive,
-    required this.lang,
     required this.isExpanded,
     required this.onToggle,
   });
 
   final MonetaryDirectiveItem directive;
-  final PolicyLanguage lang;
   final bool isExpanded;
   final VoidCallback onToggle;
 
@@ -788,8 +775,6 @@ class _DirectiveAccordion extends StatelessWidget {
   Widget build(BuildContext context) {
     final brightness = Theme.of(context).brightness;
     final emerald = AppColors.brandEmerald(brightness);
-    final isBn = lang == PolicyLanguage.bangla;
-    final bullets = isBn ? directive.bulletsBn : directive.bulletsEn;
 
     return Container(
       decoration: BoxDecoration(
@@ -809,16 +794,13 @@ class _DirectiveAccordion extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      isBn ? directive.titleBn : directive.titleEn,
-                      style: isBn
-                          ? GoogleFonts.notoSansBengali(
-                              fontSize: 14.5,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.textPrimary(brightness),
-                            )
-                          : AppTextStyles.headline(brightness).copyWith(
-                              fontSize: 14.5,
-                            ),
+                      directive.titleBn,
+                      style: GoogleFonts.notoSansBengali(
+                        fontSize: 14.5,
+                        height: 1.4,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary(brightness),
+                      ),
                     ),
                   ),
                   Icon(
@@ -832,17 +814,12 @@ class _DirectiveAccordion extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               Text(
-                isBn ? directive.summaryBn : directive.summaryEn,
-                style: isBn
-                    ? GoogleFonts.notoSansBengali(
-                        fontSize: 12.5,
-                        height: 1.45,
-                        color: AppColors.textSecondary(brightness),
-                      )
-                    : AppTextStyles.caption(brightness).copyWith(
-                        fontSize: 12.5,
-                        height: 1.38,
-                      ),
+                directive.summaryBn,
+                style: GoogleFonts.notoSansBengali(
+                  fontSize: 12.5,
+                  height: 1.48,
+                  color: AppColors.textSecondary(brightness),
+                ),
               ),
               AnimatedSize(
                 duration: const Duration(milliseconds: 220),
@@ -853,14 +830,14 @@ class _DirectiveAccordion extends StatelessWidget {
                         padding: const EdgeInsets.only(top: 10),
                         child: Column(
                           children: [
-                            for (final b in bullets)
+                            for (final b in directive.bulletsBn)
                               Padding(
                                 padding: const EdgeInsets.only(bottom: 6),
                                 child: Row(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Padding(
-                                      padding: const EdgeInsets.only(top: 6),
+                                      padding: const EdgeInsets.only(top: 7),
                                       child: Container(
                                         width: 5.5,
                                         height: 5.5,
@@ -874,22 +851,13 @@ class _DirectiveAccordion extends StatelessWidget {
                                     Expanded(
                                       child: Text(
                                         b,
-                                        style: isBn
-                                            ? GoogleFonts.notoSansBengali(
-                                                fontSize: 13,
-                                                height: 1.45,
-                                                color: AppColors.textPrimary(
-                                                  brightness,
-                                                ),
-                                              )
-                                            : AppTextStyles.caption(brightness)
-                                                .copyWith(
-                                                fontSize: 12.5,
-                                                color: AppColors.textPrimary(
-                                                  brightness,
-                                                ),
-                                                height: 1.4,
-                                              ),
+                                        style: GoogleFonts.notoSansBengali(
+                                          fontSize: 13,
+                                          height: 1.5,
+                                          color: AppColors.textPrimary(
+                                            brightness,
+                                          ),
+                                        ),
                                       ),
                                     ),
                                   ],
