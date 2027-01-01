@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 
-const RECIPIENT_EMAIL = "khaled.masud.bb@gmail.com";
+const RECIPIENT_EMAIL = "khaled.pstu@gmail.com";
 const RESEND_ENDPOINT = "https://api.resend.com/emails";
 
 interface FeedbackRecord {
